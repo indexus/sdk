@@ -1,12 +1,12 @@
 // IXRB against the golden file the node writes (core indexus/testdata/records,
-// TestRecordsGoldenFile), and the JSON fallback against the same records.
+// TestRecordsGoldenFile).
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 
-import { RECORDS_CONTENT_TYPE, decodeRecords, binaryPayload } from "./records.js";
+import { RECORDS_CONTENT_TYPE, decodeRecords } from "./records.js";
 import { getContentRecords } from "../api/getContentRecords.js";
 import { Peer } from "./peer.js";
 
@@ -36,11 +36,6 @@ test("IXRB decodes to what the node's decoder reads back", () => {
       assert.equal("payload" in record, false);
     }
   });
-});
-
-test("IXRB and the JSON answer give the same records, binary payloads as bytes", () => {
-  const fromJson = golden.json.records.map(binaryPayload);
-  assert.deepEqual(decodeRecords(golden.collection, body), fromJson);
 });
 
 test("IXRB v2: every binary payload is a view at a 4-byte offset of the body", () => {
@@ -102,8 +97,7 @@ async function node(answer) {
   return { urls, peer, stop: () => new Promise((resolve) => server.close(resolve)) };
 }
 
-test("getContentRecords asks for IXRB and falls back to JSON from an older node", async () => {
-  const expected = golden.json.records.map(binaryPayload);
+test("getContentRecords asks for IXRB and refuses a successful JSON answer", async () => {
   const ixrb = await node(() => ({ type: RECORDS_CONTENT_TYPE, data: body }));
   const json = await node(() => ({
     type: "application/json",
@@ -112,10 +106,11 @@ test("getContentRecords asks for IXRB and falls back to JSON from an older node"
   try {
     const a = await getContentRecords("http", ixrb.peer, "golden", "@", 10);
     assert.equal(ixrb.urls[0].searchParams.get("format"), "binary");
-    assert.deepEqual(a, expected);
-    const b = await getContentRecords("http", json.peer, "golden", "@", 10);
-    assert.deepEqual(b, expected);
-    assert.ok(b[0].payload instanceof Uint8Array);
+    assert.deepEqual(a, decodeRecords(golden.collection, body));
+    await assert.rejects(
+      getContentRecords("http", json.peer, "golden", "@", 10),
+      /Expected application\/vnd.indexus.records response/,
+    );
     await assert.rejects(getContentRecords("http", ixrb.peer, "golden", "@", 2), /Invalid/);
   } finally {
     await ixrb.stop();
@@ -134,5 +129,4 @@ test("IXRB v3: a record wider than 255 metrics (an embedding) reads back whole",
     assert.deepEqual(record.metrics ?? [], wide.decoded[i].metrics);
   });
   assert.equal(records[1].metrics.length, 1536);
-  assert.deepEqual(decodeRecords(wide.collection, wideBody), wide.json.records.map(binaryPayload));
 });

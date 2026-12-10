@@ -12,9 +12,9 @@ export function peerUrl(protocol, ip, port, path, gateway) {
 }
 
 // These local reads must answer from the selected peer, even through a gateway.
-export function requestLocalPeer(protocol, peer, path, params, options) {
+export function requestLocalPeer(protocol, peer, path, params, options, binaryContentType) {
   const url = peerUrl(protocol, peer.ip(), peer.port(), path, options.gateway);
-  return requestPeer(url, options, { params, redirect: "error" });
+  return requestPeer(url, options, { params, redirect: "error", binaryContentType });
 }
 
 export function authHeaders(extra = {}) {
@@ -49,7 +49,8 @@ async function readData(response, responseType) {
 /**
  * One peer RPC with fetch. `config`: `method` (default get), `data` (sent as
  * JSON), `params` (query), `headers`, `timeout`, `responseType`
- * ("arraybuffer", else JSON or text). Resolves `{status, headers, data}` with
+ * ("arraybuffer", else JSON or text) and optional `binaryContentType`
+ * (read matching successful responses as bytes). Resolves `{status, headers, data}` with
  * lowercased header names; a non-2xx status rejects with `error.response`.
  */
 export async function requestPeer(url, options = {}, config = {}) {
@@ -75,10 +76,22 @@ export async function requestPeer(url, options = {}, config = {}) {
   signal?.addEventListener("abort", abort, { once: true });
   try {
     const answer = await fetch(url, { ...init, signal: controller.signal });
+    const headers = headersObject(answer.headers);
+    let responseType = config.responseType;
+    if (answer.ok && config.binaryContentType) {
+      const type = headers["content-type"]?.split(";")[0].trim();
+      if (type !== config.binaryContentType) {
+        throw transportError(`Expected ${config.binaryContentType} response`, "ERR_BAD_RESPONSE", {
+          status: answer.status,
+          headers,
+        });
+      }
+      responseType = "arraybuffer";
+    }
     const response = {
       status: answer.status,
-      headers: headersObject(answer.headers),
-      data: await readData(answer, config.responseType),
+      headers,
+      data: await readData(answer, responseType),
     };
     if (answer.ok) return response;
     const code = answer.status >= 500 ? "ERR_BAD_RESPONSE" : "ERR_BAD_REQUEST";

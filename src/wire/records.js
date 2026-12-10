@@ -19,19 +19,22 @@ export const RECORDS_CONTENT_TYPE = "application/vnd.indexus.records";
 const VERSION = 2;
 const WIDE = 3;
 const HEADER_BYTES = 12;
+const MAGIC = 0x49585242; // IXRB, in byte order
+const MIN_RECORD_BYTES = 18;
 const BINARY = 1;
-const utf8 = new TextDecoder();
+const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * @param {string} collection the request's
  * @param {ArrayBuffer | Uint8Array} body
+ * @param {number} limit maximum records accepted from the peer
  * @returns {Array<{collection: string, location: string, id: string, metrics: number[] | null,
  *   payload?: unknown, weight?: number, binary?: true}>}
  */
-export function decodeRecords(collection, body) {
+export function decodeRecords(collection, body, limit = Infinity) {
   const bytes = body instanceof Uint8Array ? body : new Uint8Array(body);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length < HEADER_BYTES || utf8.decode(bytes.subarray(0, 4)) !== "IXRB") {
+  if (bytes.length < HEADER_BYTES || view.getUint32(0) !== MAGIC) {
     throw new Error("records: not IXRB");
   }
   if ((bytes[4] !== VERSION && bytes[4] !== WIDE) || bytes[5] | bytes[6] | bytes[7]) {
@@ -39,6 +42,9 @@ export function decodeRecords(collection, body) {
   }
   const wide = bytes[4] === WIDE;
   const count = view.getUint32(8, true);
+  if (count > limit) throw new Error("Invalid content record response");
+  if (count > (bytes.length - HEADER_BYTES) / MIN_RECORD_BYTES)
+    throw new Error("records: truncated IXRB");
   let at = HEADER_BYTES;
   const take = (n) => {
     if (n > bytes.length - at) throw new Error("records: truncated IXRB");
@@ -56,7 +62,7 @@ export function decodeRecords(collection, body) {
     }
     return slice(n);
   };
-  const records = [];
+  const records = new Array(count);
   for (let i = 0; i < count; i++) {
     const location = utf8.decode(text());
     const id = utf8.decode(text());
@@ -65,26 +71,17 @@ export function decodeRecords(collection, body) {
     const weight = view.getFloat64(head + 1, true);
     const metricCount = wide ? view.getUint16(take(2), true) : bytes[take(1)];
     const metricsAt = take(8 * metricCount);
-    const metrics = [];
-    for (let j = 0; j < metricCount; j++) metrics.push(view.getFloat64(metricsAt + 8 * j, true));
+    const metrics = metricCount === 0 ? null : new Array(metricCount);
+    for (let j = 0; j < metricCount; j++) metrics[j] = view.getFloat64(metricsAt + 8 * j, true);
     const payload = payloadOf();
     // The JSON answer omits what Go omits: no payload, weight 0, binary false.
-    const record = { collection, location, id, metrics: metricCount > 0 ? metrics : null };
+    const record = { collection, location, id, metrics };
     if (flags & BINARY) record.payload = payload;
     else if (payload.length > 0) record.payload = JSON.parse(utf8.decode(payload));
     if (weight !== 0) record.weight = weight;
     if (flags & BINARY) record.binary = true;
-    records.push(record);
+    records[i] = record;
   }
   if (at !== bytes.length) throw new Error("records: bytes after the last IXRB record");
   return records;
-}
-
-/** A binary record of a JSON answer (older node): its base64 payload as bytes. */
-export function binaryPayload(record) {
-  if (!record?.binary || typeof record.payload !== "string") return record;
-  const raw = atob(record.payload);
-  const bytes = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-  return { ...record, payload: bytes };
 }
