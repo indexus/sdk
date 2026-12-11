@@ -23,7 +23,8 @@ import { now } from "./helpers.js";
 export function _emitActivity(phase, peer, meta) {
   const ip = meta.ip ?? (peer ? peer.ip() : null);
   const port = meta.port ?? (peer ? peer.port() : null);
-  const hash = meta.hash ?? (peer ? peer.hash() : null);
+  // A peer addressed by the caller can be a bare contact, `{ip, port}`.
+  const hash = meta.hash ?? peer?.hash?.() ?? null;
   const host = meta.host ?? (ip != null ? `${ip}|${port}` : null);
 
   if (meta.method === "readBlocks") {
