@@ -1,287 +1,424 @@
-// Who we know, and who answers first.
+// Who this session knows: the routing table, the ingress, the owners it has
+// learned, and discovery. One table for every read and write, whatever its
+// mode: a routed read leaves from the ingress, a local read from the owner.
 
 import { Peer } from "../wire/peers.js";
-import { encodeFixed } from "../tree/alphabet.js";
-import { now, commonPrefixBits } from "./helpers.js";
+import { BinarySearchTree } from "../tree/binarySearchTree.js";
+import { encodeFixed, zoneKey, zoneKeyID } from "../tree/alphabet.js";
+import { putLru } from "../store/lru.js";
+import { debugEnabled, debugLog } from "./debug.js";
 
-// Display the session seed in the Indexus alphabet, so the UI can
-// compare it with the ingress node name.
-export function routingKeyHash() {
-  return encodeFixed(this._routingKey);
+function checkId(id, what = "id") {
+  if (!(id instanceof Uint8Array)) throw new Error(`${what} must be a Uint8Array`);
 }
 
-export function ingressPeer() {
-  return this._table.nearest(this._routingKey);
-}
+/** The routing table: peers by id in a binary trie, nearest by shared prefix. */
+export class Table {
+  constructor() {
+    this._bst = new BinarySearchTree();
+  }
 
-/**
- * @returns {{ hash: string, ip: string, port: number, host: string, ingress: boolean }[]}
- */
-export function listPeers() {
-  const peers = this._table.peers();
-  const ingress = this.ingressPeer();
-  const ingressHash = ingress ? ingress.hash() : null;
-  const out = [];
-  for (let i = 0; i < peers.length; i++) {
-    const p = peers[i];
-    const hash = p.hash();
-    out.push({
-      hash,
-      ip: p.ip(),
-      port: p.port(),
-      host: `${p.ip()}|${p.port()}`,
-      ingress: ingressHash != null && hash === ingressHash,
+  insert(id, peer) {
+    checkId(id, "Peer ID");
+    this._bst.insert(0, id, peer);
+  }
+
+  /** @returns {Peer | null} the peer whose id shares the longest prefix with `id` */
+  nearest(id) {
+    checkId(id);
+    const peer = this._bst.nearest(0, id);
+    return peer instanceof Peer ? peer : null;
+  }
+
+  /** @returns {boolean} true when the table is left empty */
+  remove(id) {
+    checkId(id);
+    return this._bst.remove(0, id);
+  }
+
+  /** @returns {Peer[]} */
+  peers() {
+    const out = [];
+    this._bst.traverse(0, new Uint8Array(64), (_index, _id, peer) => {
+      if (peer instanceof Peer) out.push(peer);
     });
-  }
-  return out;
-}
-
-/**
- * Remove one contact from this client's routing table and refuse hints for it
- * for the rest of the session. This is deliberately stronger than a transient
- * remove: discovery and redirects would otherwise put it straight back.
- * @param {string} hash
- * @returns {boolean} true when the table contained the peer
- */
-export function forgetPeer(hash) {
-  const name = String(hash || "").trim();
-  if (!name) return false;
-  this._hintRejected.add(name);
-
-  let removed = false;
-  for (const peer of this._table.peers()) {
-    if (peer.hash() !== name) continue;
-    // Table.remove returns whether the parent branch became empty, not whether
-    // this leaf existed; matching the peer above is the membership verdict.
-    this._table.remove(peer.id());
-    removed = true;
-  }
-  for (const [key, owner] of this._owners) {
-    if (owner?.hash?.() === name) this._owners.delete(key);
-  }
-  if (removed) this._notifyPeers();
-  return removed;
-}
-
-export function _notifyPeers() {
-  if (typeof this._onPeers !== "function") return;
-  try {
-    this._onPeers(this.listPeers());
-  } catch {
-    /* ignore UI bridge errors */
+    return out;
   }
 }
 
-// Opportunistic ingress from `/blocks` response headers, so a client follows
-// mesh growth without discovery pings. Only strictly closer peers are
-// adopted: the server ranks against its own table, and trusting it blindly
-// would bounce the ingress back and forth.
-export function _adoptIngressHint(hint) {
-  if (!hint || !hint.name || !hint.ip || !(hint.port > 0)) return;
-  if (this._hintRejected.has(hint.name)) return;
-
-  const current = this.ingressPeer();
-  if (current && current.hash() === hint.name) return;
-
-  try {
-    const next = new Peer(hint.name, [hint.ip], hint.port, hint.ip);
-    if (current) {
-      const currentBits = commonPrefixBits(current.id(), this._routingKey);
-      const nextBits = commonPrefixBits(next.id(), this._routingKey);
-      if (nextBits <= currentBits) return;
+/** Shared bit prefix length, the order Table#nearest walks. */
+export function commonPrefixBits(a, b) {
+  const length = Math.min(a.length, b.length);
+  let bits = 0;
+  for (let i = 0; i < length; i++) {
+    const diff = a[i] ^ b[i];
+    if (diff === 0) {
+      bits += 8;
+      continue;
     }
-    this._table.insert(next.id(), next);
-    this._notifyPeers();
-  } catch {
-    /* ignore malformed hint */
+    return bits + Math.clz32(diff) - 24;
   }
+  return bits;
 }
 
-/**
- * Peer hashes currently in the routing table.
- * @returns {Set<string>}
- */
-export function _knownHashes() {
-  const known = new Set();
-  for (const peer of this._table.peers()) known.add(peer.hash());
-  return known;
+export function randomBytes(length) {
+  const bytes = new Uint8Array(length);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return bytes;
 }
 
-/**
- * Route one discovered contact into the table. Peers this client already
- * failed to reach stay out: discovery answers name every node the mesh
- * knows, including ones only reachable from inside it.
- * @param {{ name?: string, hash?: string, ip?: string, port?: number } | import("../wire/peers.js").Peer} contact
- * @param {Set<string>} [known] - hashes already in the table, updated in place
- * @returns {boolean} true when the table gained a peer
- */
-export function _insertPeer(contact, known) {
-  if (!contact) return false;
-  try {
-    const peer =
-      contact instanceof Peer
-        ? contact
-        : new Peer(
-            contact.name ?? contact.hash,
-            contact.ips ?? [contact.ip],
-            Number(contact.port),
-            contact.ip,
-          );
-    const hash = peer.hash();
-    if (!hash || !peer.ip() || !(peer.port() > 0)) return false;
-    if (this._hintRejected.has(hash)) return false;
-    const seen = known ?? this._knownHashes();
-    if (seen.has(hash)) return false;
-    this._table.insert(peer.id(), peer);
-    seen.add(hash);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * A node buckets `/peers?near` against its own peer ids, so an origin of any
- * other width falls outside every bucket and the answer comes back empty.
- * The session key is wider than a peer id: cut it to the width of the peer
- * being asked.
- * @param {import("../wire/peers.js").Peer} peer
- * @returns {string} Indexus-encoded origin, with the Go peer alphabet and width
- */
-export function _discoveryOrigin(peer) {
-  return encodeFixed(this._routingKey, peer.hash().length);
-}
-
-/**
- * Ask a known node for the peers nearest our session key and fold them into
- * the routing table. One round trip, and the same table both navigations
- * already route reads and writes from.
- * @param {import("../wire/peers.js").Peer | null} [from] - defaults to the ingress peer
- * @returns {Promise<number>} peers added
- */
-export async function discoverMesh(from = null) {
-  if (typeof this._api.neighbors !== "function") return 0;
-  const peer = from ?? this.ingressPeer();
-  if (!peer) return 0;
-
-  let contacts;
-  try {
-    contacts = await this._enqueueWire(peer, "neighbors", () =>
-      this._api.neighbors(this._protocol, peer, this._discoveryOrigin(peer), this._wireOpts()),
-    );
-  } catch {
-    // Discovery is opportunistic: a node that cannot answer is still a
-    // perfectly good ingress, so nothing is dropped from the table here.
-    return 0;
-  }
-
-  const known = this._knownHashes();
-  let added = 0;
-  for (const contact of contacts || []) {
-    if (added >= this._meshDiscoveryMax) break;
-    if (this._insertPeer(contact, known)) added++;
-  }
-  if (added > 0) {
-    // Soft-miss empties from an incomplete peer table must not stick after
-    // we learn new owners — otherwise direct never recovers without Clear cache.
-    this._forgetEmptyZones();
-    this._notifyPeers();
-  }
-  return added;
-}
-
-/**
- * A direct read on a thin table (fewer than two peers) asks for neighbors
- * first, but at most once per `_thinDiscoveryMs` (a minute by default): on a
- * one-node mesh the answer stays empty, and asking before every read doubled
- * the round trips. Joins a discovery already on the wire.
- * @returns {Promise<number>} peers added
- */
-export function _discoverThinTable() {
-  if (this._meshDiscoveryInflight) return this._meshDiscoveryInflight;
-  const at = Date.now();
-  if (at - this._thinDiscoveryAt < this._thinDiscoveryMs) return Promise.resolve(0);
-  this._thinDiscoveryAt = at;
-  this._meshDiscoveryAt = at;
-  this._meshDiscoveryInflight = this.discoverMesh()
-    .catch(() => 0)
-    .finally(() => {
-      this._meshDiscoveryInflight = null;
-    });
-  return this._meshDiscoveryInflight;
-}
-
-export function _maybeDiscoverMesh() {
-  if (!this._meshDiscovery || this._meshDiscoveryInflight) return;
-  const at = Date.now();
-  if (at - this._meshDiscoveryAt < this._meshDiscoveryIntervalMs) return;
-  this._meshDiscoveryAt = at;
-  this._meshDiscoveryInflight = this.discoverMesh()
-    .catch(() => 0)
-    .finally(() => {
-      this._meshDiscoveryInflight = null;
-    });
-}
-
-/**
- * Ping one bootstrap host. The contact is only known once the ping answers,
- * so the activity pair is emitted here rather than through _withActivity.
- * @param {string} host - `ip|port`
- * @returns {Promise<import("../wire/peers.js").Peer | null>} null when unreachable
- */
-export async function _pingHost(host) {
-  const [ip, port] = host.split("|");
-  const meta = { method: "ping", host, ip, port: Number(port) };
-  const started = now();
-
-  this._emitActivity("start", null, meta);
-  try {
-    const peer = await this._api.ping(this._protocol, ip, port, this._wireOpts());
-    this._emitActivity("end", peer, { ...meta, ok: true, ms: now() - started });
-    return peer;
-  } catch {
-    this._emitActivity("end", null, { ...meta, ok: false, ms: now() - started });
-    console.warn(`Failed to add bootstrap peer with host ${host}.`);
-    return null;
-  }
-}
-
-/**
- * Initializes the network by searching for peers and populating the routing table.
- */
-export async function discoverPeers() {
-  // Seeds go in before the pings: the first read is then routable without
-  // waiting on a round trip, and a session survives a bootstrap host being
-  // down. They are contacts we believed in last time, not oracles — a stale
-  // one is dropped on its first failure like any other.
-  const known = this._knownHashes();
-  let seeded = 0;
-  for (const contact of this._seedPeers) {
-    if (this._insertPeer(contact, known)) seeded++;
-  }
-  if (seeded > 0) this._notifyPeers();
-
-  const pings = this._hosts.map((host) =>
-    this._throttler.enqueue(`ping:${host}`, () => this._pingHost(host)),
+/** A peer of a contact: a Peer, a decoded IXN1 contact, or a `listPeers()` entry. */
+function peerOf(contact) {
+  if (contact instanceof Peer) return contact;
+  return new Peer(
+    contact.name ?? contact.hash,
+    contact.ips ?? [contact.ip],
+    Number(contact.port),
+    contact.ip,
   );
-  const peers = (await Promise.all(pings)).filter(Boolean);
+}
 
-  if (peers.length === 0 && seeded === 0) {
-    console.error("Error initializing peers: no bootstrap host answered.");
-    return;
+const OWNERS_MAX = 4096;
+
+export class Peers {
+  /**
+   * @param {{
+   *   link: import("./index.js").Link,
+   *   hosts: string[],
+   *   seeds?: object[],
+   *   discovery?: boolean,
+   *   discoveryIntervalMs?: number,
+   *   discoveryThinMs?: number,
+   *   discoveryMax?: number,
+   *   onGrow?: () => void,
+   * }} options `onGrow`: the table gained peers, so zones a thinner table
+   *   could not route deserve another read
+   */
+  constructor({
+    link,
+    hosts,
+    seeds = [],
+    discovery = true,
+    discoveryIntervalMs = 30000,
+    discoveryThinMs = 60000,
+    discoveryMax = 64,
+    onGrow = () => {},
+  }) {
+    this.link = link;
+    this.hosts = hosts;
+    this.seeds = seeds.filter(Boolean);
+    this.table = new Table();
+    // The session seed: the XOR-nearest peer is the ingress, so a session
+    // stays on one node while the table holds it.
+    this.routingKey = randomBytes(16);
+    // Peers this client could not reach. Without it a node keeps naming them
+    // and the ingress flaps across the whole mesh.
+    this.rejected = new Set();
+    // Zone key → the peer that last answered it with data: the XOR guess
+    // does not learn from a redirect, the owner does.
+    /** @type {Map<string, Peer>} */
+    this.owners = new Map();
+    this.discovery = discovery;
+    this.discoveryIntervalMs = discoveryIntervalMs;
+    this.discoveryThinMs = discoveryThinMs;
+    this.discoveryMax = discoveryMax;
+    this.discoveredAt = 0;
+    this.thinDiscoveredAt = 0;
+    /** @type {Promise<number> | null} */
+    this.discovering = null;
+    this.onGrow = onGrow;
+    /** @type {null | ((peers: object[]) => void)} */
+    this.onChange = null;
   }
-  if (peers.length === 0) {
-    console.warn(`No bootstrap host answered; routing on ${seeded} restored peers.`);
+
+  /** The session seed in the routing alphabet, to compare with node names. */
+  routingKeyHash() {
+    return encodeFixed(this.routingKey);
   }
 
-  const refreshed = this._knownHashes();
-  peers.forEach((peer) => this._insertPeer(peer, refreshed));
-  this._notifyPeers();
+  /** @returns {Peer | null} the peer routed reads enter through */
+  ingress() {
+    return this.table.nearest(this.routingKey);
+  }
 
-  // One introduction before the first read, so a session starts with the
-  // mesh rather than with its bootstrap hosts.
-  if (this._meshDiscovery) {
-    this._meshDiscoveryAt = Date.now();
-    await this.discoverMesh();
+  /** @returns {{ hash: string, ip: string, port: number, host: string, ingress: boolean }[]} */
+  list() {
+    const ingress = this.ingress()?.hash() ?? null;
+    return this.table.peers().map((peer) => ({
+      hash: peer.hash(),
+      ip: peer.ip(),
+      port: peer.port(),
+      host: `${peer.ip()}|${peer.port()}`,
+      ingress: peer.hash() === ingress,
+    }));
+  }
+
+  changed() {
+    if (typeof this.onChange !== "function") return;
+    try {
+      this.onChange(this.list());
+    } catch {
+      /* a UI bridge error is not a network error */
+    }
+  }
+
+  /** @returns {Set<string>} hashes in the table */
+  known() {
+    return new Set(this.table.peers().map((peer) => peer.hash()));
+  }
+
+  /**
+   * Routes one contact into the table, unless this session failed to reach it.
+   * @param {object | Peer} contact
+   * @param {Set<string>} [known] hashes already in the table, updated in place
+   * @returns {boolean} true when the table gained a peer
+   */
+  insert(contact, known) {
+    if (!contact) return false;
+    try {
+      const peer = peerOf(contact);
+      const hash = peer.hash();
+      if (!hash || !peer.ip() || !(peer.port() > 0) || this.rejected.has(hash)) return false;
+      const seen = known ?? this.known();
+      if (seen.has(hash)) return false;
+      this.table.insert(peer.id(), peer);
+      seen.add(hash);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * A peer that failed a call leaves the table; one that never answered is
+   * refused for the rest of the session.
+   */
+  drop(peer, unreachable) {
+    this.table.remove(peer.id());
+    if (unreachable) this.rejected.add(peer.hash());
+    this.changed();
+  }
+
+  /**
+   * Removes a contact from the table and refuses it for the rest of the
+   * session: discovery and redirects would otherwise put it straight back.
+   * @returns {boolean} true when the table held it
+   */
+  forget(hash) {
+    const name = String(hash || "").trim();
+    if (!name) return false;
+    this.rejected.add(name);
+    let removed = false;
+    for (const peer of this.table.peers()) {
+      if (peer.hash() !== name) continue;
+      this.table.remove(peer.id());
+      removed = true;
+    }
+    for (const [key, owner] of this.owners) if (owner.hash() === name) this.owners.delete(key);
+    if (removed) this.changed();
+    return removed;
+  }
+
+  /**
+   * Adopts the better ingress a node named (`X-Indexus-Ingress-*`), only when
+   * it is strictly closer to the session key: the node ranks against its own
+   * table, and trusting it blindly would bounce the ingress back and forth.
+   */
+  adoptIngress(hint) {
+    if (!hint?.name || !hint.ip || !(hint.port > 0) || this.rejected.has(hint.name)) return;
+    const current = this.ingress();
+    if (current?.hash() === hint.name) return;
+    try {
+      const next = new Peer(hint.name, [hint.ip], hint.port, hint.ip);
+      const closer = commonPrefixBits(next.id(), this.routingKey);
+      if (current && closer <= commonPrefixBits(current.id(), this.routingKey)) return;
+      this.table.insert(next.id(), next);
+      this.changed();
+    } catch {
+      /* a malformed hint is ignored */
+    }
+  }
+
+  /**
+   * Folds the peers an answer named (redirects, an owner header) into the
+   * table, and says which one to ask per location. Every named peer is
+   * folded in, not only the ones about to be followed: a read is how a thin
+   * table learns the owners it never met.
+   * @param {Array<{ location: string, name: string, ip: string, port: number }>} [named]
+   * @returns {Map<string, Peer>} location → peer to ask next
+   */
+  learn(named) {
+    const byLocation = new Map();
+    if (!named?.length) return byLocation;
+    const byName = new Map();
+    const known = this.known();
+    let added = 0;
+    for (const { location, name, ip, port } of named) {
+      if (!location || !name || !ip || !(Number(port) > 0) || this.rejected.has(name)) continue;
+      let peer = byName.get(name);
+      if (!peer) {
+        try {
+          peer = new Peer(name, [ip], Number(port), ip);
+        } catch {
+          continue;
+        }
+        byName.set(name, peer);
+        if (this.insert(peer, known)) added++;
+      }
+      byLocation.set(location, peer);
+    }
+    if (added > 0) {
+      this.onGrow();
+      this.changed();
+      if (debugEnabled("blocks"))
+        debugLog("blocks", "table learned owners from a read", { added, named: byName.size });
+    }
+    return byLocation;
+  }
+
+  /** Remembers who served a zone, so the next read skips the redirect. */
+  rememberOwner(collection, location, peer) {
+    if (peer) putLru(this.owners, zoneKey(collection, location), peer, OWNERS_MAX);
+  }
+
+  /**
+   * The remembered owner of a zone, when the table still holds it and it is
+   * not excluded.
+   * @param {Set<string>} [excluded] hashes already tried
+   */
+  owner(collection, location, excluded) {
+    const key = zoneKey(collection, location);
+    const peer = this.owners.get(key);
+    if (!peer || excluded?.has(peer.hash())) return null;
+    if (this.table.nearest(peer.id())?.hash() !== peer.hash()) {
+      this.owners.delete(key);
+      return null;
+    }
+    return peer;
+  }
+
+  /** The XOR-nearest peer of `id`, skipping `excluded`. Never awaits. */
+  nearest(id, excluded) {
+    if (!excluded?.size) return this.table.nearest(id);
+    const removed = this.table.peers().filter((peer) => excluded.has(peer.hash()));
+    for (const peer of removed) this.table.remove(peer.id());
+    try {
+      return this.table.nearest(id);
+    } finally {
+      for (const peer of removed) this.table.insert(peer.id(), peer);
+    }
+  }
+
+  /** The peer to ask first for a zone: its known owner, else the nearest. */
+  zonePeer(collection, location) {
+    return this.owner(collection, location) || this.table.nearest(zoneKeyID(collection, location));
+  }
+
+  // --- Discovery
+
+  /**
+   * GET /peers?near=<session key>: the neighbors of the session key, folded
+   * into the table. A node buckets the key against its own ids, so the key
+   * is cut to the width of the peer asked.
+   * @param {Peer | null} [from] defaults to the ingress
+   * @returns {Promise<number>} peers added
+   */
+  async discoverMesh(from = null) {
+    const peer = from ?? this.ingress();
+    if (!peer) return 0;
+    let contacts;
+    try {
+      const near = encodeFixed(this.routingKey, peer.hash().length);
+      contacts = await this.link.call(peer, "discoverMesh", () =>
+        this.link.api.neighbors(this.link.protocol, peer, near, this.link.options()),
+      );
+    } catch {
+      // Discovery is opportunistic: a node that cannot answer is still a good ingress.
+      return 0;
+    }
+    const known = this.known();
+    let added = 0;
+    for (const contact of contacts || []) {
+      if (added >= this.discoveryMax) break;
+      if (this.insert(contact, known)) added++;
+    }
+    if (added > 0) {
+      this.onGrow();
+      this.changed();
+    }
+    return added;
+  }
+
+  _discover() {
+    this.discovering = this.discoverMesh()
+      .catch(() => 0)
+      .finally(() => {
+        this.discovering = null;
+      });
+    return this.discovering;
+  }
+
+  /**
+   * Before a local read on a thin table (fewer than two peers): neighbors
+   * first, at most once per `discoveryThinMs`. On a one-node mesh the answer
+   * stays empty, and asking before every read doubled the round trips.
+   */
+  discoverIfThin() {
+    if (!this.discovery || this.table.peers().length >= 2) return Promise.resolve(0);
+    if (this.discovering) return this.discovering;
+    const at = Date.now();
+    if (at - this.thinDiscoveredAt < this.discoveryThinMs) return Promise.resolve(0);
+    this.thinDiscoveredAt = this.discoveredAt = at;
+    return this._discover();
+  }
+
+  /** At most once per `discoveryIntervalMs`, without waiting for it. */
+  discoverPeriodically() {
+    if (!this.discovery || this.discovering) return;
+    const at = Date.now();
+    if (at - this.discoveredAt < this.discoveryIntervalMs) return;
+    this.discoveredAt = at;
+    void this._discover();
+  }
+
+  /**
+   * POST /peers to every bootstrap host, after the seeds of a previous
+   * session: the first read is then routable without a round trip, and a
+   * session survives a bootstrap host being down. Then one introduction to
+   * the mesh.
+   */
+  async discoverPeers() {
+    const known = this.known();
+    let seeded = 0;
+    for (const contact of this.seeds) if (this.insert(contact, known)) seeded++;
+    if (seeded > 0) this.changed();
+
+    const answered = await Promise.all(
+      this.hosts.map((host) => {
+        const [ip, port] = host.split("|");
+        const ping = () => this.link.api.ping(this.link.protocol, ip, port, this.link.options());
+        return this.link
+          .call(null, "discoverPeers", ping, { host, ip, port: Number(port) })
+          .catch(() => {
+            console.warn(`Failed to add bootstrap peer with host ${host}.`);
+            return null;
+          });
+      }),
+    );
+    const peers = answered.filter(Boolean);
+    if (peers.length === 0 && seeded === 0) {
+      console.error("Error initializing peers: no bootstrap host answered.");
+      return;
+    }
+    if (peers.length === 0)
+      console.warn(`No bootstrap host answered; routing on ${seeded} restored peers.`);
+    const refreshed = this.known();
+    for (const peer of peers) this.insert(peer, refreshed);
+    this.changed();
+    if (this.discovery) {
+      this.discoveredAt = Date.now();
+      await this.discoverMesh();
+    }
   }
 }

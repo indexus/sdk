@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RecordReader } from "../network/recordReader.js";
+import { Inventory } from "../network/inventory.js";
 import { numericFacet } from "./facets.js";
 
 test("a client follows children and recomposes its records after transport closes", async () => {
@@ -11,7 +11,7 @@ test("a client follows children and recomposes its records after transport close
     ac: {"ac:z": {count: 1, metrics: [13, 0]}},
   };
   let offline = false;
-  const reader = new RecordReader(async (_, prefix) => {
+  const reader = new Inventory(async (_, prefix) => {
     assert.equal(offline, false);
     requests.push(prefix);
     return zones[prefix];

@@ -12,26 +12,28 @@ const zero = (bytes) => bytes.every((b) => b === 0);
 
 /**
  * @returns {Promise<{
- *   fingerprint: string | null,
- *   guard: string | null,
- *   monoid: { algorithm: string, sum: string, count: string } | null,
- * }>} hex tokens; all null for an inconclusive probe (zero tokens)
+ *   fingerprint: string,
+ *   guard: string,
+ *   monoid: { algorithm: string, sum: string, count: string },
+ * } | null>} hex tokens; null when the peer has no observation (204)
  */
 export async function readLocalFingerprint(protocol, peer, collection, zone, options = {}) {
   checkName(collection);
   checkLocation(zone);
-  const { headers, data } = await requestPeer(
+  const { status, headers, data } = await requestPeer(
     peerUrl(protocol, peer.ip(), peer.port(), "/fingerprint", options.gateway),
     options,
     { params: { collection, zone }, redirect: "error" },
   );
+  if (status === 204) return null;
   if (headers["x-indexus-fingerprint"] !== FINGERPRINT_ALGORITHM)
     throw new Error(`fingerprint: not ${FINGERPRINT_ALGORITHM}`);
   const bytes = new Uint8Array(data);
   if (bytes.length !== BYTES) throw new Error(`fingerprint: ${bytes.length} bytes, not ${BYTES}`);
   const fingerprint = bytes.subarray(0, 32);
   const guard = bytes.subarray(32, 64);
-  if (zero(fingerprint) && zero(guard)) return { fingerprint: null, guard: null, monoid: null };
+  // A 200 carries real tokens: zeros never stand for "unknown".
+  if (zero(fingerprint) || zero(guard)) throw new Error("fingerprint: zero tokens in an observation");
   const count = new DataView(data).getBigUint64(96, true);
   const sum = hex(bytes.subarray(64, 96));
   if (count === 0n && !zero(bytes.subarray(64, 96))) throw new Error("fingerprint: an empty subtree with a sum");

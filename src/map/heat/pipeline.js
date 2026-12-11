@@ -157,7 +157,7 @@ export function createHeatmapPipeline({
   let points = { enabled: false, points: [], keys: [], stats };
   const pointSubscribers = new Set();
   const networkSubscribers = new Set();
-  let networkState = { peers: [], activity: null, metrics: null };
+  let networkState = { peers: [], activity: null, stats: null };
   const searches = new Map();
   /** STATS and SUMS requests (one numbering) → their resolve. */
   const replies = new Map();
@@ -407,8 +407,8 @@ export function createHeatmapPipeline({
         publishNetwork({ activity, activityEvents: events, activityAt: now() });
         return;
       }
-      case "NETWORK_METRICS":
-        publishNetwork({ metrics: payload || null });
+      case "NETWORK_STATS":
+        publishNetwork({ stats: payload || null });
         return;
       case "DEBUG_LOG":
         console.info(
@@ -582,7 +582,7 @@ export function createHeatmapPipeline({
     },
     requestReconcile: () => post("RECONCILE"),
     clearCache: (opts = {}) =>
-      post("CLEAR_CACHE", { owners: opts.owners !== false, metrics: opts.metrics === true }),
+      post("CLEAR_CACHE", { owners: opts.owners !== false, stats: opts.stats === true }),
     onDeviceLost: () => deviceLost(),
     onDeviceRestored: ({ device: next }) => gpuPlan.attach(next),
     debugHeatmap,

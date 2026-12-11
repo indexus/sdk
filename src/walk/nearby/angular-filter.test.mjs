@@ -90,7 +90,7 @@ test("Nearby paginated search matches exhaustive oracle across North wraparound,
 
   const { items, children } = buildTree(name, space, points);
   const network = {
-    getConcurrency: () => 4,
+    concurrency: 4,
     readZones: readZonesOf(async (_name, location) => children.get(location) ?? []),
   };
 

@@ -12,7 +12,7 @@ function makeIO() {
     assert.equal(c,collection);
     calls.push(at(peer,location));
     const children = {"P@":["a"],"Q@":["a","z"],"Pa":["aa"]}[peer+location] ?? [];
-    return {children,complete:false};
+    return children;
   }};
 }
 test("bounded slices and JSON resume follow the same peer/address oracle as a single pass",async () => {
@@ -26,7 +26,6 @@ test("bounded slices and JSON resume follow the same peer/address oracle as a si
     r = await walkLocalChildren(JSON.parse(JSON.stringify(r.state)),{...options,maxRequests:limit});
     assert.ok(r.attempts<=limit);
     assert.equal(r.error,null);
-    assert.equal(r.complete,false);
   }
   assert.deepEqual(r.state.pending,[]);
   assert.deepEqual(r.state.visited,oracle);
@@ -54,7 +53,7 @@ test("a failed request keeps its place and prior progress survives retry", async
 });
 test("reject an invalid child or routing decision before committing the source pair",async()=>{
   for(const [children,peersForChild] of [[["a","abc"],()=>["P"]],[["a","a"],()=>["P"]],[["a","b"],(p,l,c)=>c==="a"?["P"]:new Array(1)],[["a","b"],(p,l,c)=>c==="a"?["P"]:[null]]]){
-    const out = await walkLocalChildren(initial,{maxRequests:2,observe:async()=>({children,complete:false}),peersForChild});
+    const out = await walkLocalChildren(initial,{maxRequests:2,observe:async()=>children,peersForChild});
     assert.ok(out.error);
     assert.deepEqual(out.state.pending,oracle.slice(0,2));
     assert.deepEqual(out.state.visited,[]);
@@ -65,14 +64,13 @@ test("a new pass can discover a child omitted during a handoff", async () => {
   const seed = {collection, pending:[at("Q","a")]};
   let visible = false;
   const options = {maxRequests:8, observe:async (_,__,loc) =>
-    ({children:visible && loc==="a" ? ["ab"] : [],complete:false})};
+    (visible && loc==="a" ? ["ab"] : [])};
   const before = await walkLocalChildren(seed, options);
   visible = true;
   const resumed = await walkLocalChildren(before.state, options);
   const after = await walkLocalChildren(seed, options);
   assert.equal(resumed.attempts,0);
   assert.deepEqual(after.state.visited,[at("Q","a"),at("Q","ab")]);
-  assert.equal(after.complete,false);
 });
 
 test("concurrent waves finish out of order but route and commit in stable BFS order",async()=>{
@@ -84,7 +82,7 @@ test("concurrent waves finish out of order but route and commit in stable BFS or
       started.push(l);peak=Math.max(peak,++inFlight);
       await new Promise(resolve=>release.set(l,resolve));
       inFlight--;
-      return {children:[l+"0"],complete:false};
+      return [l+"0"];
     },peersForChild:(p,l,child)=>{route.push(child);return [p];}});
   assert.deepEqual(started,["a","b","c"]);
   for(const l of ["c","b","a"]) release.get(l)();
@@ -106,7 +104,7 @@ test("failed wave drains, keeps its prefix and retries only uncommitted position
       started.push(l);
       if(l==="b") throw failure;
       if(l==="c") await new Promise(resolve=>{releaseLast=resolve;});
-      return {children:[l+"0"],complete:false};
+      return [l+"0"];
     },peersForChild:(p,l,c)=>{routed.push(c);return [p];}});
   let settled=false;run.then(()=>{settled=true;});
   await new Promise(resolve=>setImmediate(resolve));
@@ -119,14 +117,14 @@ test("failed wave drains, keeps its prefix and retries only uncommitted position
   assert.deepEqual(out.state.visited,pending.slice(0,1));
   assert.deepEqual(out.state.pending,[...pending.slice(1),at("P","a0")]);
   assert.equal(out.attempts,3);
-  const retry=await walkLocalChildren(out.state,{maxRequests:10,concurrency:2,observe:async()=>({children:[],complete:false})});
+  const retry=await walkLocalChildren(out.state,{maxRequests:10,concurrency:2,observe:async()=>([])});
   assert.deepEqual(retry.state.visited,[...pending,at("P","a0")]);
 });
 test("aborts and synchronous failures stop dispatch and preserve a resumable checkpoint",async()=>{
   const pending=["a","b","c"].map(l=>at("P",l));
   const controller=new AbortController();
   const out=await walkLocalChildren({collection,pending},{concurrency:3,maxRequests:10,signal:controller.signal,
-    observe:(p,c,l,{signal})=>{assert.equal(signal,controller.signal);controller.abort();return {children:[],complete:false};}});
+    observe:(p,c,l,{signal})=>{assert.equal(signal,controller.signal);controller.abort();return [];}});
   assert.equal(out.attempts,1);assert.equal(out.error.code,"ERR_CANCELED");assert.deepEqual(out.state.pending,pending);
   const canceled=await walkLocalChildren({collection,pending},{maxRequests:3,signal:controller.signal,observe:()=>assert.fail()});
   assert.equal(canceled.attempts,0);assert.equal(canceled.error.code,"ERR_CANCELED");

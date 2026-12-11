@@ -20,9 +20,9 @@ function fixture(projected, leaves) {
     }),
   };
   const network = {
-    getConcurrency: () => 2,
+    concurrency: 2,
     readZones: async () => new Map([["@", [projected]]]),
-    loadRecords: async (_c, location) => {
+    readRecords: async (_c, location) => {
       lookups.push(location);
       return leaves;
     },

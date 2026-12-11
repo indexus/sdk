@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RecordReader } from "./recordReader.js";
+import { Inventory } from "./inventory.js";
 
 test("count=1 remains a branch until an explicit full location and record ID are obtained", async () => {
   const calls = [];
-  const reader = new RecordReader(async (_c, prefix) => {
+  const reader = new Inventory(async (_c, prefix) => {
     calls.push(prefix);
     return prefix === "a"
       ? { aB: { count: 1, metrics: [5] } }
@@ -22,7 +22,7 @@ test("count=1 remains a branch until an explicit full location and record ID are
 });
 
 test("co-located records retain their distinct IDs and a shrinking viewport never changes their full location", async () => {
-  const reader = new RecordReader(async () => ({
+  const reader = new Inventory(async () => ({
     "ab:one": { count: 1, metrics: [3] },
     "ab:two": { count: 1, metrics: [7] },
     "ac:one": { count: 1, metrics: [9] },
@@ -45,11 +45,11 @@ test("incomplete/malformed branches and budgets never become cached final record
     { "a:id": { count: 2 } },
     { ab: { count: 1001 } },
   ]) {
-    const reader = new RecordReader(async () => rows);
+    const reader = new Inventory(async () => rows);
     await assert.rejects(reader.load("demo", "a", 1000));
     assert.equal(reader.peek("demo", "a"), null);
   }
-  const partial = new RecordReader(async (_c, p) =>
+  const partial = new Inventory(async (_c, p) =>
     p === "a" ? { ab: { count: 2 } } : { "abc:id": { count: 1 } },
   );
   await assert.rejects(partial.load("demo", "a"), /Incomplete/);
@@ -59,7 +59,7 @@ test("incomplete/malformed branches and budgets never become cached final record
 test("failed reads are retried, concurrent reads share work and clearing prevents late cache resurrection", async () => {
   let finish,
     calls = 0;
-  const reader = new RecordReader(() => {
+  const reader = new Inventory(() => {
     calls++;
     return new Promise((resolve) => {
       finish = resolve;
@@ -74,7 +74,7 @@ test("failed reads are retried, concurrent reads share work and clearing prevent
   await Promise.all([a, b]);
   assert.equal(reader.peek("demo", "a"), null);
   let attempts = 0;
-  const retry = new RecordReader(async () => {
+  const retry = new Inventory(async () => {
     if (!attempts++) throw new Error("temporary");
     return { "ab:id": { count: 1 } };
   });
@@ -84,7 +84,7 @@ test("failed reads are retried, concurrent reads share work and clearing prevent
 
 test("stale verified records remain available during refresh; total cached record count is bounded", async () => {
   let time = 0;
-  const reader = new RecordReader(async (_c, p) => ({ [p + "x:id"]: { count: 1 } }), {
+  const reader = new Inventory(async (_c, p) => ({ [p + "x:id"]: { count: 1 } }), {
     ttlMs: 5,
     now: () => time,
     maxCachedRecords: 2,

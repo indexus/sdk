@@ -50,7 +50,7 @@ class Nearby {
     await this.run();
   }
 
-  // Level navigation methods
+  // Level methods
   first() {
     return this.sets[0];
   }

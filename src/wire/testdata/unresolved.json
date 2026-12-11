@@ -1,0 +1,46 @@
+{
+ "sections": [
+  {
+   "parent": "",
+   "suffixChars": 1,
+   "keyWords": 1,
+   "metricCount": 2,
+   "revision": 0,
+   "metricBytes": 4,
+   "suffixes": [
+    "7",
+    "a"
+   ],
+   "keys": [
+    469762048,
+    2415919104
+   ],
+   "count": [
+    3,
+    1
+   ],
+   "metrics": [
+    [
+     10.0,
+     4.0
+    ],
+    [
+     2.5,
+     0.0
+    ]
+   ]
+  }
+ ],
+ "redirects": [
+  {
+   "location": "a",
+   "name": "peerA",
+   "ip": "10.0.0.2",
+   "port": 21000
+  }
+ ],
+ "unresolved": [
+  "7",
+  "q_-9Z"
+ ]
+}

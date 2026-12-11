@@ -26,7 +26,7 @@ function searchFixture({ definitions, origin, distance, direction, rows, names =
       filters: { [dimension.name()]: dimension.newFilter(distance, direction) } },
     { send: (items) => emitted.push(...items) },
     { send() {} },
-    { getConcurrency: () => 2,
+    { concurrency: 2,
       readZones: readZonesOf(async (collection, location) => {
         reads.push([collection, location]);
         assert.equal(location, "@");
@@ -98,7 +98,7 @@ test("Nearby reads a zone whose closest spherical point is not at the origin lat
     { cap: 1, step: 10, origins: { gps: dimension.newPoint([30, 0]) },
       filters: { gps: dimension.newFilter([0, 4250], [0, 0]) } },
     { send: items => emitted.push(...items) }, { send() {} },
-    { getConcurrency: () => 2,
+    { concurrency: 2,
       readZones: readZonesOf(async (name, location) => {
         reads.push(location);
         if (location === "@") return [new Zone(name, zone, 2, [2])];

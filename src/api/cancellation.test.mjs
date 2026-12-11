@@ -8,8 +8,11 @@ const requests = [
   ["ping", (peer, options) => api.ping("http", peer.ip(), peer.port(), options)],
   ["neighbors", (peer, options) => api.neighbors("http", peer, "AAAA", options)],
   ["readBlocks", (peer, options) => api.readBlocks("http", peer, "collection", ["a"], options)],
-  ["readRecords", (peer, options) => api.readRecords("http", peer, "collection", "a", 1, options)],
-  ["readLocalRecords", (peer, options) => api.readLocalRecords("http", peer, "collection", "a", 1, options)],
+  ["readRecords", (peer, options) => api.readRecords("http", peer, "collection", "a", { limit: 1, ...options })],
+  [
+    "readRecords mode=local",
+    (peer, options) => api.readRecords("http", peer, "collection", "a", { mode: "local", limit: 1, ...options }),
+  ],
   [
     "writeRecords",
     (peer, options) => api.writeRecords("http", peer, "collection", [{ location: "a", id: "id" }], options),

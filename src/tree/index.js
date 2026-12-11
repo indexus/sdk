@@ -3,7 +3,7 @@
 // SDK, modules import the file they need; this index names the stable surface.
 export {
   ROOT,
-  LOCATION_ALPHABET as ROUTING_ALPHABET,
+  ROUTING_ALPHABET,
   BITS_PER_CHAR,
   encodeFixed,
   decodeFixed,

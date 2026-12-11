@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { File } from "node:buffer";
 import test from "node:test";
 
-import { readRecords, readLocalRecords, writeRecords } from "./records.js";
+import { readRecords, writeRecords } from "./records.js";
 import { RECORDS_CONTENT_TYPE, decodeRecords, encodeRecords } from "../wire/records.js";
 import { withNode, reply } from "./node.testkit.mjs";
 
@@ -13,7 +13,7 @@ const read = { requestId: "", delete: false, weight: 0 };
 test("GET /records reads a zone with a limit; binary payloads are views", async () => {
   const bytes = Uint8Array.of(0, 0xff, 2);
   await withNode(ixrb([row, { ...row, id: "y", payload: bytes }]), async (peer, requests) => {
-    const records = await readRecords("http", peer, "buildings", "a", 10);
+    const records = await readRecords("http", peer, "buildings", "a", { limit: 10 });
     assert.deepEqual(Object.fromEntries(requests[0].url.searchParams), {
       collection: "buildings",
       zone: "a",
@@ -24,8 +24,8 @@ test("GET /records reads a zone with a limit; binary payloads are views", async 
       { ...read, ...row, id: "y", payload: records[1].payload },
     ]);
     assert.deepEqual([...records[1].payload], [...bytes]);
-    await assert.rejects(readRecords("http", peer, "buildings", "a", 1), /more than the 1 asked/);
-    await assert.rejects(readRecords("http", peer, "buildings", "a", 0), RangeError);
+    await assert.rejects(readRecords("http", peer, "buildings", "a", { limit: 1 }), /more than the 1 asked/);
+    await assert.rejects(readRecords("http", peer, "buildings", "a", { limit: 0 }), RangeError);
   });
 });
 
@@ -34,16 +34,13 @@ test("GET /records?mode=local accepts only the records of its zone", async () =>
   await withNode(
     (req, res) => ixrb(replies.shift())(req, res),
     async (peer, requests) => {
-      const local = () =>
-        readLocalRecords("http", peer, "buildings", "ab", 2, { payloads: true, filters: { min: "1" } });
+      const local = () => readRecords("http", peer, "buildings", "ab", { mode: "local", limit: 2 });
       assert.deepEqual(await local(), [{ ...read, ...row }]);
       assert.deepEqual(Object.fromEntries(requests[0].url.searchParams), {
-        min: "1",
         collection: "buildings",
         zone: "ab",
-        mode: "local",
         limit: "2",
-        payloads: "true",
+        mode: "local",
       });
       assert.deepEqual(await local(), []);
       for (let i = 0; i < 3; i++) await assert.rejects(local(), /outside its zone/);
@@ -61,12 +58,12 @@ test("a 409 of a local read names the owner; other refusals reach the caller as 
         "x-indexus-owner-name": "BBBBBBBBBBBBBBBB",
       }, "not owner")(req, res),
     async (peer) => {
-      const error = await readLocalRecords("http", peer, "buildings", "ab", 1).catch((e) => e);
+      const error = await readRecords("http", peer, "buildings", "ab", { mode: "local", limit: 1 }).catch((e) => e);
       assert.equal(error.response.status, 409);
       assert.equal(error.response.data, "not owner");
       assert.deepEqual(error.response.owner, { name: "BBBBBBBBBBBBBBBB", ip: "127.0.0.2", port: 19124 });
       for (const status of [503, 413])
-        await assert.rejects(readLocalRecords("http", peer, "buildings", "ab", 1), (e) => e.response.status === status);
+        await assert.rejects(readRecords("http", peer, "buildings", "ab", { mode: "local", limit: 1 }), (e) => e.response.status === status);
     },
   );
 });
@@ -74,7 +71,7 @@ test("a 409 of a local read names the owner; other refusals reach the caller as 
 test("POST /records sends one IXRB body: bytes, files, JSON values and deletes", async () => {
   const bytes = new Uint8Array(Buffer.alloc(32772, 0x80).buffer, 1, 32770);
   await withNode(reply(204), async (peer, requests) => {
-    const { owner } = await writeRecords("http", peer, "buildings", [
+    const { owner, applied } = await writeRecords("http", peer, "buildings", [
       { location: "ab", id: "1", metrics: [1], payload: bytes },
       { location: "ab", id: "2", payload: new File([bytes], "payload.bin") },
       { location: "ab", id: "3", payload: new Blob() },
@@ -82,6 +79,7 @@ test("POST /records sends one IXRB body: bytes, files, JSON values and deletes",
       { location: "ab", id: "5", requestId: "r", delete: true },
     ]);
     assert.equal(owner, null);
+    assert.equal(applied, 5, "a node that does not say applied all of it");
     const [request] = requests;
     assert.equal(request.method, "POST");
     assert.equal(request.url.pathname + request.url.search, "/records?collection=buildings");
@@ -96,19 +94,35 @@ test("POST /records sends one IXRB body: bytes, files, JSON values and deletes",
   });
 });
 
-test("a relayed write names the owner; backpressure is retried once", async () => {
+test("a relayed write names the owner; backpressure is retried once, for the records not applied", async () => {
   const answers = [
-    reply(503, { "retry-after": "1" }),
-    reply(204, { "x-indexus-owner": "127.0.0.2|19124", "x-indexus-owner-name": "BBBBBBBBBBBBBBBB" }),
+    reply(503, { "retry-after": "1", "x-indexus-applied": "1" }),
+    reply(204, {
+      "x-indexus-owner": "127.0.0.2|19124",
+      "x-indexus-owner-name": "BBBBBBBBBBBBBBBB",
+      "x-indexus-applied": "1",
+    }),
   ];
   await withNode(
     (req, res) => answers.shift()(req, res),
     async (peer, requests) => {
-      const { owner } = await writeRecords("http", peer, "buildings", [{ location: "ab", id: "1" }]);
+      const records = [{ location: "ab", id: "1" }, { location: "ab", id: "2" }];
+      const { owner, applied } = await writeRecords("http", peer, "buildings", records);
       assert.equal(requests.length, 2);
+      assert.deepEqual(decodeRecords(requests[1].body).map((r) => r.id), ["2"]);
+      assert.equal(applied, 2);
       assert.deepEqual(owner, { name: "BBBBBBBBBBBBBBBB", ip: "127.0.0.2", port: 19124 });
     },
   );
+});
+
+test("a refused write says how many records it applied before the refusal", async () => {
+  await withNode(reply(409, { "x-indexus-applied": "2" }, "conflict"), async (peer) => {
+    const records = [1, 2, 3].map((id) => ({ location: "ab", id: String(id) }));
+    const error = await writeRecords("http", peer, "buildings", records).catch((e) => e);
+    assert.equal(error.response.status, 409);
+    assert.equal(error.applied, 2);
+  });
 });
 
 test("cancelling write backpressure never sends the retry", async () => {

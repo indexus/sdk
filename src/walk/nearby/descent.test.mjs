@@ -34,7 +34,7 @@ function makeHarness({ readZonesImpl } = {}) {
     },
     monitoring: { send() {} },
     network: {
-      getConcurrency: () => 4,
+      concurrency: 4,
       async readZones(collection, hashes) {
         assert.equal(collection, "demo");
         return readZonesImpl(hashes);

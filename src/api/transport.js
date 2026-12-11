@@ -20,6 +20,19 @@ export function isCanceled(error, signal) {
   );
 }
 
+/**
+ * A failure worth another attempt: a busy or failing node, a timeout or a
+ * cancellation. Load and cancellation are not evidence that a peer left the
+ * mesh: evicting it made one slow read hide its zones for the rest of the
+ * session.
+ */
+export function transientFailure(error) {
+  return (
+    [408, 429, 500, 502, 503, 504].includes(error?.response?.status) ||
+    ["ECONNABORTED", "ETIMEDOUT", "ERR_CANCELED"].includes(error?.code)
+  );
+}
+
 /** The one fetch path of the SDK: address, authorization, cancellation and deadline of a peer call. */
 export function peerUrl(protocol, ip, port, path, gateway) {
   const suffix = path.startsWith("/") ? path : `/${path}`;
@@ -50,7 +63,7 @@ export function ownerFromHeaders(headers) {
 }
 
 // Errors keep the shape the read path tests (network/helpers.js
-// transientReadFailure): `response.status` for an HTTP error, `code`
+// transientFailure): `response.status` for an HTTP error, `code`
 // ECONNABORTED for a timeout, ERR_CANCELED for an abort, ERR_NETWORK when no
 // answer came.
 function transportError(message, code, response) {

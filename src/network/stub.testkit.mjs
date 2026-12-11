@@ -1,13 +1,13 @@
 // Network tests describe a node's answer as Records and Zones. The network reads
 // IXB2 only, so `withBlocks(api)` wraps a stub API whose readBlocks returns
-// `{elements, redirects, ingress}` and encodes that answer as IXB2: each
+// `{elements, redirects, unresolved, ingress}` and encodes that answer as IXB2: each
 // element goes to the asked zone that is its longest prefix (the root holds
 // the rest), rows grouped by key length. Elements read back carry the v1
 // metric view (wire/block.js blocksToElements), as from a real node.
 import { ROOT } from "../tree/alphabet.js";
 import { decodeBlocks } from "../wire/block.js";
 import { encodeBlocks } from "../store/testkit.mjs";
-import { Network } from "./index.js";
+import { Observed } from "./observed.js";
 
 function parentOf(hash, zones) {
   let best = null;
@@ -20,7 +20,7 @@ function parentOf(hash, zones) {
   return zones.includes(ROOT) ? "" : null;
 }
 
-/** An `{elements, redirects, ingress}` answer to `zones`, as the raw IXB2 answer. */
+/** An `{elements, redirects, unresolved, ingress}` answer to `zones`, as the raw IXB2 answer. */
 export function asBlocks(answer, zones) {
   const sections = new Map();
   for (const element of answer.elements ?? []) {
@@ -44,7 +44,13 @@ export function asBlocks(answer, zones) {
   const buffer = encodeBlocks(blocks, { redirects });
   const decoded = decodeBlocks(buffer);
   const rows = decoded.blocks.reduce((sum, block) => sum + block.n, 0);
-  return { buffer, ...decoded, ingress: answer.ingress ?? null, rows };
+  return {
+    buffer,
+    ...decoded,
+    unresolved: answer.unresolved ?? [],
+    ingress: answer.ingress ?? null,
+    rows,
+  };
 }
 
 /** Makes a stub API's element answers IXB2 answers. Returns the same object. */
@@ -60,15 +66,19 @@ export function withBlocks(api) {
 }
 
 /**
- * A Network whose wire calls go straight to `api`, with no peer table, queue
- * or ping: enough for the reads addressed to one explicit peer.
+ * The reads addressed to one explicit peer (observed.js), whose wire calls go
+ * straight to `api`, with no peer table, scheduler or ping. A test stubs the
+ * routes on `observed.link.api`.
  */
-export function directNetwork(api) {
-  return Object.assign(Object.create(Network.prototype), {
-    _api: api,
-    _protocol: "http",
-    _gateway: null,
-    _enqueueWire: (_peer, _method, run) => run(),
-    _wireOpts: (options) => options,
+export function directObserved(api = {}) {
+  return new Observed({
+    link: {
+      api,
+      protocol: "http",
+      gateway: null,
+      options: (extra = {}) => extra,
+      call: (_peer, _method, run) => run(),
+      ready: async () => {},
+    },
   });
 }

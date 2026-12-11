@@ -54,10 +54,9 @@ const INIT = {
 function network(node) {
   return {
     protocol: "http",
-    peers: [node.host],
+    hosts: [node.host],
     concurrency: 4,
-    cacheSize: 100,
-    readOptions: { meshDiscovery: false },
+    discovery: false,
   };
 }
 

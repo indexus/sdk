@@ -1,4 +1,3 @@
-import { API } from "../api/index.js";
 import { Network } from "./index.js";
 
 // Session for applications using the configured /api gateway. Authentication
@@ -8,14 +7,14 @@ export class GatewaySession {
     origin = globalThis.location?.origin,
     request = globalThis.fetch,
     concurrency = 8,
-    cacheSize = 20000,
+    cacheBytes = 64 << 20,
   } = {}) {
     if (!origin || typeof request !== "function")
       throw new Error("GatewaySession requires an origin and fetch");
     this.origin = new URL(origin).origin;
     this.request = request.bind(globalThis);
     this.concurrency = concurrency;
-    this.cacheSize = cacheSize;
+    this.cacheBytes = cacheBytes;
     this.settings = null;
     this.authentication = null;
     this.connection = null;
@@ -96,19 +95,15 @@ export class GatewaySession {
     const config = await this.configuration();
     if (!this.connection) {
       this.connection = (async () => {
-        const network = new Network(
-          config.protocol,
-          new API(),
-          config.hosts,
-          this.concurrency,
-          this.cacheSize,
-          {
-            gateway: config.gateway,
-            seedPeers: [],
-            navigation: "direct",
-            meshDiscoveryIntervalMs: 10000,
-          },
-        );
+        const network = new Network({
+          hosts: config.hosts,
+          protocol: config.protocol,
+          gateway: config.gateway,
+          mode: "local",
+          concurrency: this.concurrency,
+          cacheBytes: this.cacheBytes,
+          discoveryIntervalMs: 10000,
+        });
         await network.whenReady();
         if (!network.listPeers().length) throw new Error("No reachable Indexus peer");
         return network;

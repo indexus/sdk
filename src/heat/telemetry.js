@@ -1,6 +1,6 @@
 // What the heat worker tells the main thread about its network: peers (and a
 // wider table worth a second read), request activity batched per 200 ms so a
-// drill is not one render per /blocks, and read metrics once a second.
+// drill is not one render per /blocks, and read stats once a second.
 
 const ACTIVITY_FLUSH_MS = 200;
 const ACTIVITY_BATCH_MAX = 64;
@@ -21,7 +21,7 @@ function routingKey(network) {
 export function watchNetwork(network, { post, visible, onWider }) {
   let activity = [];
   let activityTimer = null;
-  let metricsTimer = null;
+  let statsTimer = null;
   let peerCount = network.listPeers().length;
 
   const publishPeers = (peers) =>
@@ -46,8 +46,8 @@ export function watchNetwork(network, { post, visible, onWider }) {
     if (list.length > peerCount) onWider();
     peerCount = list.length;
   });
-  network.setMetricsHandler((snap) => {
-    if (visible()) post({ type: "NETWORK_METRICS", payload: snap });
+  network.setStatsHandler((stats) => {
+    if (visible()) post({ type: "NETWORK_STATS", payload: stats });
   });
 
   return {
@@ -58,24 +58,24 @@ export function watchNetwork(network, { post, visible, onWider }) {
       publishPeers(peers);
     },
 
-    /** Metrics flow while the map is visible. */
+    /** Stats flow while the map is visible. */
     update() {
-      clearInterval(metricsTimer);
-      metricsTimer = null;
+      clearInterval(statsTimer);
+      statsTimer = null;
       if (!visible()) {
         clearTimeout(activityTimer);
         activityTimer = null;
         activity = [];
         return;
       }
-      const publish = () => post({ type: "NETWORK_METRICS", payload: network.readMetrics() });
+      const publish = () => post({ type: "NETWORK_STATS", payload: network.stats() });
       publish();
-      metricsTimer = setInterval(publish, 1000);
+      statsTimer = setInterval(publish, 1000);
     },
 
     stop() {
       clearTimeout(activityTimer);
-      clearInterval(metricsTimer);
+      clearInterval(statsTimer);
     },
   };
 }

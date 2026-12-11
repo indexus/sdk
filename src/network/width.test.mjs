@@ -1,6 +1,6 @@
-// The IXB2 metric width is a session read option (`metrics`, f32 by
-// default) that reaches the wire call through the coalesce pool; a per-call
-// `metrics` still works, and only bypasses the pool when it differs.
+// The IXB2 metric width is a session option (`width`, f32 by default) that
+// reaches the wire call through the session's batch; a per-read `width`
+// still works, and only bypasses the batch when it differs.
 
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ function stubApi() {
       return [];
     },
     async readBlocks(_protocol, _peer, _collection, locations, options) {
-      widths.push(options.metrics);
+      widths.push(options.width);
       // A child per zone, so a direct read settles on its first peer.
       const elements = locations.map((location) => new Zone(COLLECTION, `${location}x`, 2, []));
       return { elements, redirects: [], ingress: null };
@@ -34,47 +34,56 @@ function stubApi() {
   return api;
 }
 
-for (const navigation of ["ingress", "direct"]) {
-  test(`${navigation}: the session metric width reaches readBlocks, f32 by default`, async () => {
+for (const mode of ["routed", "local"]) {
+  test(`${mode}: the session metric width reaches readBlocks, f32 by default`, async () => {
     const api = stubApi();
-    const net = new Network("http", withBlocks(api), ["127.0.0.1|21000"], 4, 100, {
-      navigation,
-      meshDiscovery: false,
+    const net = new Network({
+      api: withBlocks(api),
+      hosts: ["127.0.0.1|21000"],
+      concurrency: 4,
+      mode,
+      discovery: false,
     });
     await net.whenReady();
     await net.readZones(COLLECTION, ["a"]);
-    await net.readZones(COLLECTION, ["b"], { metrics: "f64" });
+    await net.readZones(COLLECTION, ["b"], { width: "f64" });
     assert.deepEqual(api.widths, ["f32", "f64"]);
 
     const wide = stubApi();
-    const f64 = new Network("http", withBlocks(wide), ["127.0.0.1|21000"], 4, 100, {
-      navigation,
-      meshDiscovery: false,
-      metrics: "f64",
+    const f64 = new Network({
+      api: withBlocks(wide),
+      hosts: ["127.0.0.1|21000"],
+      concurrency: 4,
+      mode,
+      discovery: false,
+      width: "f64",
     });
     await f64.whenReady();
     await f64.readZones(COLLECTION, ["a"]);
-    await f64.readZones(COLLECTION, ["b"], { metrics: "f32" });
+    await f64.readZones(COLLECTION, ["b"], { width: "f32" });
     assert.deepEqual(wide.widths, ["f64", "f32"]);
   });
 }
 
-test("a per-call metric width bypasses the pool only when it differs", async () => {
+test("a per-read width bypasses the batch only when it differs", async () => {
   const api = stubApi();
-  const net = new Network("http", withBlocks(api), ["127.0.0.1|21000"], 4, 100, {
-    meshDiscovery: false,
-    metrics: "f64",
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: ["127.0.0.1|21000"],
+    concurrency: 4,
+    discovery: false,
+    width: "f64",
   });
   await net.whenReady();
-  let pooled = 0;
-  const submit = net._blockPool.submit.bind(net._blockPool);
-  net._blockPool.submit = (...args) => {
-    pooled++;
+  let batched = 0;
+  const submit = net.reads.batch.submit.bind(net.reads.batch);
+  net.reads.batch.submit = (...args) => {
+    batched++;
     return submit(...args);
   };
   await net.readZones(COLLECTION, ["a"]);
-  await net.readZones(COLLECTION, ["b"], { metrics: "f64" });
-  await net.readZones(COLLECTION, ["c"], { metrics: "f32" });
-  assert.equal(pooled, 2);
+  await net.readZones(COLLECTION, ["b"], { width: "f64" });
+  await net.readZones(COLLECTION, ["c"], { width: "f32" });
+  assert.equal(batched, 2);
   assert.deepEqual(api.widths, ["f64", "f64", "f32"]);
 });

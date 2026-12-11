@@ -5,9 +5,11 @@ import { parent, zoneKey } from "../tree/alphabet.js";
 
 const under = (location, prefix) => prefix === "@" || location.startsWith(prefix);
 
-// A cache entry is a complete record list for one prefix, never a projected
-// cell. Cached ancestors also answer finer zooms without moving their records.
-export class RecordReader {
+// The cached inventory of zones: every record under a zone, read through
+// `readZone` and checked complete against the zone's count. An entry is a
+// complete record list for one prefix, never a projected cell; a cached
+// ancestor also answers its finer zooms without moving its records.
+export class Inventory {
   constructor(readZone, { maxCachedRecords = 20000, ttlMs = 5000, now = Date.now } = {}) {
     this.readZone = readZone;
     this.maxCachedRecords = maxCachedRecords;

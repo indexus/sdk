@@ -1,36 +1,35 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { directNetwork } from "./stub.testkit.mjs";
+import { directObserved } from "./stub.testkit.mjs";
 
 const peer = { ip: () => "127.0.0.1", port: () => 9900 },
   collection = "Demo000000000000";
 const locations = ["aa", "bb", "bc"];
-const probe = (api, options = {}) => api.refreshObservedCut(peer, collection, locations, options);
+const probe = (api, options = {}) => api.refreshObservedCut(collection, locations, { peer, ...options });
 const summary = { algorithm: "sha256-add256-v1", sum: "0".repeat(64), count: "0" };
 function fixture() {
-  const api = directNetwork({}),
+  const api = directObserved({}),
     docs = { aa: "A", bb: "B", bc: "C" },
     calls = [],
     unavailable = new Set();
   let version = 0,
     inFlight = 0,
     peak = 0;
-  api._api.readLocalFingerprint = async (_, __, c, location) => {
+  api.link.api.readLocalFingerprint = async (_, __, c, location) => {
     calls.push(location);
     peak = Math.max(peak, ++inFlight);
     await new Promise((resolve) => setImmediate(resolve));
     inFlight--;
-    const unknown = unavailable.has(location);
+    // 204: the peer has no observation of this subtree
+    if (unavailable.has(location)) return null;
     const rows = Object.entries(docs)
       .filter(([l]) => location === "@" || l.startsWith(location))
       .sort();
     return {
       collection: c,
       location,
-      fingerprint: unknown ? null : JSON.stringify(rows),
-      guard: unknown ? null : String(version),
-      complete: false
-    };
+      fingerprint: JSON.stringify(rows),
+      guard: String(version) };
   };
   return {
     api,
@@ -123,12 +122,10 @@ test("first probe-only baseline does not stand in for loaded rows; unknown and A
 test("scope, overlap, limits, cancellation and read failures preserve caller-owned state", async () => {
   const f = fixture();
   const seed = await probe(f.api, { load: (l) => f.docs[l] });
-  await assert.rejects(
-    Object.assign(directNetwork(f.api._api), { _protocol: "https" })
-      .refreshObservedCut(peer, collection, locations, { baseline: seed.baseline }),
-    /Baseline/
-  );
-  await assert.rejects(f.api.refreshObservedCut(peer, collection, ["a", "aa"], {}), /Overlapping/);
+  const https = directObserved(f.api.link.api);
+  https.link.protocol = "https";
+  await assert.rejects(https.refreshObservedCut(collection, locations, { peer, baseline: seed.baseline }), /Baseline/);
+  await assert.rejects(f.api.refreshObservedCut(collection, ["a", "aa"], { peer }), /Overlapping/);
   await assert.rejects(probe(f.api, { baseline: {} }), /Baseline/);
   await assert.rejects(probe(f.api, { signal: AbortSignal.abort() }));
   f.change("aa", "new");
@@ -158,12 +155,12 @@ test("refreshing one changed leaf retains the other acknowledged leaf in the sam
   f.change("bc", "revised C");
   const empty = await probe(f.api, {
     baseline: first.baseline,
-    reloadLocations: [],
+    reload: [],
     load: () => assert.fail("preview")
   });
   assert.equal(empty.baseline, first.baseline);
   assert.deepEqual(empty.changed, ["bb", "bc"]);
-  const onlyB = await probe(f.api, { baseline: first.baseline, reloadLocations: ["bb"], load });
+  const onlyB = await probe(f.api, { baseline: first.baseline, reload: ["bb"], load });
   assert.equal(onlyB.accepted, true);
   assert.deepEqual(onlyB.loads, [{ location: "bb", value: "revised B", verified: true }]);
   assert.deepEqual(onlyB.changed, ["bb", "bc"]);
@@ -171,16 +168,16 @@ test("refreshing one changed leaf retains the other acknowledged leaf in the sam
   const next = await probe(f.api, { baseline: onlyB.baseline });
   assert.deepEqual(next.changed, ["bc"]);
   assert.deepEqual(next.unchanged, ["aa", "bb"]);
-  const onlyC = await probe(f.api, { baseline: onlyB.baseline, reloadLocations: ["bc"], load });
+  const onlyC = await probe(f.api, { baseline: onlyB.baseline, reload: ["bc"], load });
   assert.deepEqual(onlyC.loads, [{ location: "bc", value: "revised C", verified: true }]);
   assert.equal((await probe(f.api, { baseline: onlyC.baseline })).requests, 1);
-  await assert.rejects(probe(f.api, { reloadLocations: ["outside"], load }), /members/);
+  await assert.rejects(probe(f.api, { reload: ["outside"], load }), /members/);
 });
 
 test("the nearest common ancestor covers direct rows and avoids unrelated parent probes",async()=>{
   const f=fixture();
   f.change("aa0","left");f.change("aa1","right");
-  const refresh=options=>f.api.refreshObservedCut(peer,collection,["aa0","aa1"],options);
+  const refresh=options=>f.api.refreshObservedCut(collection, ["aa0","aa1"], { peer, ...options });
   const initial=await refresh({load:l=>f.docs[l]});
   assert.equal(f.calls[0],"aa");
   assert.deepEqual(new Set(f.calls),new Set(["aa","aa0","aa1"]));
@@ -197,7 +194,7 @@ test("the nearest common ancestor covers direct rows and avoids unrelated parent
 test("singleton cuts probe only that address, with a guard reread around data loads",async()=>{
   for(const location of ["aa","@"]){
     const f=fixture();
-    const refresh=options=>f.api.refreshObservedCut(peer,collection,[location],options);
+    const refresh=options=>f.api.refreshObservedCut(collection, [location], { peer, ...options });
     const first=await refresh({maxRequests:1});
     assert.deepEqual(f.calls,[location]);assert.deepEqual(first.initial,[location]);
     f.calls.length=0;

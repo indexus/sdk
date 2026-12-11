@@ -1,6 +1,6 @@
 /**
- * The node table is shared by both navigations: `direct` refills it from IXS1
- * redirects, `ingress` never sees one, so both lean on `/peers?near=`.
+ * The node table is shared by both modes: a local session refills it from IXB2
+ * redirects, a routed one never sees one, so both lean on `/peers?near=`.
  */
 
 import test from "node:test";
@@ -49,21 +49,21 @@ function stubApi(cfg = {}) {
 }
 
 async function connected(api, options = {}) {
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, options);
+  const net = new Network({ api: withBlocks(api), hosts: [HOST], concurrency: 4, ...options });
   await net.whenReady();
   return net;
 }
 
 /** Let a fire-and-forget discovery settle before asserting on the table. */
 async function settled(net) {
-  await (net._meshDiscoveryInflight ?? Promise.resolve());
+  await (net.peers.discovering ?? Promise.resolve());
 }
 
-test("ingress navigation still learns the mesh through /peers?near=", async () => {
+test("a routed session still learns the mesh through /peers?near=", async () => {
   const api = stubApi();
-  const net = await connected(api, { navigation: "ingress" });
+  const net = await connected(api, { mode: "routed" });
 
-  assert.equal(net.readOptions().navigation, "ingress");
+  assert.equal(net.mode, "routed");
   assert.deepEqual(
     net
       .listPeers()
@@ -84,17 +84,17 @@ test("the discovery origin is cut to peer-id width", async () => {
   const { origin } = api.calls.neighbors[0];
   const idWidth = decodeFixed(BOOT).length;
   assert.equal(decodeFixed(origin).length, idWidth);
-  assert.equal(origin, encodeFixed(net._routingKey.subarray(0, idWidth)));
+  assert.equal(origin, encodeFixed(net.peers.routingKey.subarray(0, idWidth)));
 });
 
 test("discovered nodes are addressable for reads and writes", async () => {
   const api = stubApi();
-  const net = await connected(api, { navigation: "ingress" });
+  const net = await connected(api, { mode: "routed" });
   // Zero seed: the bootstrap peer is the nearest, so a discovered node is only
   // reachable if the table really holds it.
-  net._routingKey = decodeFixed(NODE_C);
+  net.peers.routingKey = decodeFixed(NODE_C);
 
-  assert.equal(net.ingressPeer().hash(), NODE_C);
+  assert.equal(net.peers.ingress().hash(), NODE_C);
   await net.readZones(COLLECTION, ["aa"]);
   assert.deepEqual(api.calls.sets, [NODE_C]);
 });
@@ -107,22 +107,22 @@ test("a node this client cannot reach is not rediscovered", async () => {
     },
   });
   const net = await connected(api, {
-    navigation: "ingress",
-    meshDiscoveryIntervalMs: 0,
+    mode: "routed",
+    discoveryIntervalMs: 0,
   });
-  net._routingKey = decodeFixed(NODE_B);
-  assert.equal(net.ingressPeer().hash(), NODE_B);
+  net.peers.routingKey = decodeFixed(NODE_B);
+  assert.equal(net.peers.ingress().hash(), NODE_B);
 
   await net.readZones(COLLECTION, ["aa"]);
   await settled(net);
 
-  assert.equal(net.ingressPeer().hash(), BOOT);
+  assert.equal(net.peers.ingress().hash(), BOOT);
   assert.ok(!net.listPeers().some((p) => p.hash === NODE_B));
 });
 
 test("discovery is throttled off the read path", async () => {
   const api = stubApi();
-  const net = await connected(api, { meshDiscoveryIntervalMs: 100000 });
+  const net = await connected(api, { discoveryIntervalMs: 100000 });
   assert.equal(api.calls.neighbors.length, 1);
 
   await net.readZones(COLLECTION, ["aa"]);
@@ -134,7 +134,7 @@ test("discovery is throttled off the read path", async () => {
 
 test("direct reads on a one-node table ask for neighbors at most once a minute", async () => {
   const api = stubApi({ neighbors: [] });
-  const net = await connected(api, { navigation: "direct" });
+  const net = await connected(api, { mode: "local" });
   await settled(net);
   const before = api.calls.neighbors.length;
   // The stub answers nothing, so the reads end unresolved: only the
@@ -146,16 +146,16 @@ test("direct reads on a one-node table ask for neighbors at most once a minute",
   assert.ok(api.calls.sets.length >= 4);
   assert.ok(api.calls.neighbors.length - before <= 1, "one /peers?near= for four reads");
 
-  net._thinDiscoveryAt -= 60000;
+  net.peers.thinDiscoveredAt -= 60000;
   await read("ee");
   await settled(net);
   assert.ok(api.calls.neighbors.length - before <= 2, "asked again after a minute");
   assert.ok(api.calls.neighbors.length > before, "a thin table is still asked");
 });
 
-test("meshDiscovery=false keeps the bootstrap-only table", async () => {
+test("discovery=false keeps the bootstrap-only table", async () => {
   const api = stubApi();
-  const net = await connected(api, { meshDiscovery: false });
+  const net = await connected(api, { discovery: false });
 
   await net.readZones(COLLECTION, ["aa"]);
   await settled(net);

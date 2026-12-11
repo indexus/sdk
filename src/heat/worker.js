@@ -13,9 +13,7 @@
 // by handle) and reuses one only after the main thread said it no longer
 // holds it (STORE_EVICTED, which also answers DROP), so a handle never names
 // two blocks at once on the two sides.
-import { API } from "../api/index.js";
 import { Network } from "../network/index.js";
-import { metricsOption } from "../network/helpers.js";
 import { isCanceled } from "../api/transport.js";
 import { ROOT, parent } from "../tree/index.js";
 import { buildCollectionAndSpace } from "../tree/collection.js";
@@ -68,7 +66,7 @@ function sameSummary(a, b) {
  * @param {() => Promise<{loadGeojson, isCovered}>} [env.polygon]
  */
 export function createHeatWorker(env) {
-  const { post, api = new API(), now = () => performance.now(), polygon: loadPolygonWasm } = env;
+  const { post, api, now = () => performance.now(), polygon: loadPolygonWasm } = env;
   let network = null;
   let space = null;
   let index = null;
@@ -103,7 +101,6 @@ export function createHeatWorker(env) {
   const retryAt = new Map();
   /** zone → the read carrying it. */
   const inflight = new Map();
-  const seen = new WeakSet();
 
   /** The last plan sent: the main thread's current target. */
   let sent = null;
@@ -156,21 +153,17 @@ export function createHeatWorker(env) {
    * nothing new costs the main thread nothing).
    * @returns {Map<string, object|undefined>} zone → summary before the read
    */
-  async function read(zones, { refresh = false, signal, unchanged = false } = {}) {
+  async function read(zones, { mode, maxAge, signal, unchanged = false } = {}) {
     const asked = columns;
-    const metrics = metricsOption("f32", asked);
-    const answer = await network.readBlocks(collection, zones, {
-      refresh,
-      signal,
-      metrics,
-    });
+    const answer = await network.readBlocks(collection, zones, { mode, maxAge, signal, columns: asked });
     if (signal?.aborted || asked !== columns) return new Map();
     const time = now();
     const groups = new Map();
     const outgoing = [];
-    for (const response of answer.responses) {
-      if (seen.has(response)) continue;
-      seen.add(response);
+    for (const response of answer.answers) {
+      // Sent to the main thread already, by the read that shared it: its
+      // zones were ingested there.
+      if (response.buffer.byteLength === 0) continue;
       const sections = sectionsOf(response.buffer, response.blocks, () => 0);
       sections.forEach((section, i) => {
         const group = groups.get(section.zone) ?? { sections: [], blocks: [] };
@@ -494,7 +487,7 @@ export function createHeatWorker(env) {
     const mark = moveId;
     const bounds = segments(camera.window?.bounds ?? camera.strict);
     const keepDepth = Math.ceil((depthOf(camera.zoom) + 1) / space.step);
-    const ttl = network._refreshTtlMs ?? 0;
+    const ttl = network.freshMaxAge;
     const queue = [ROOT];
     let reads = 0;
     let changed = false;
@@ -504,7 +497,7 @@ export function createHeatWorker(env) {
         const zones = queue.splice(0, RECONCILE_BATCH).filter((zone) => force || !fresh(zone));
         if (zones.length === 0) continue;
         reads += zones.length;
-        const before = await read(zones, { refresh: true, unchanged: true });
+        const before = await read(zones, { mode: "fresh", maxAge: force ? 0 : undefined, unchanged: true });
         for (const [zone, previous] of before) {
           const current = index.get(zone);
           if (current === previous) continue;
@@ -574,8 +567,7 @@ export function createHeatWorker(env) {
     // description once the network is up (null: every column a sum).
     kinds = Array.isArray(payload.kinds) ? payload.kinds.slice() : null;
     index = createZoneIndex(space, { kinds });
-    const { protocol, peers, concurrency, cacheSize, readOptions: reads = {} } = payload.network;
-    network = new Network(protocol, api, peers, concurrency, cacheSize, reads);
+    network = new Network({ ...payload.network, ...(api && { api }) });
     const context = { space, index, network, collection, options, post };
     pointOverlay = createPointOverlay({ ...context, onRead: scheduleRefresh });
     nearby = createNearbySearch(context);
@@ -715,9 +707,8 @@ export function createHeatWorker(env) {
   async function regionSums({ bounds, columns: wanted = null, maxZones = 16 }) {
     const view = segments(bounds);
     const zones = coverZones(space, view, maxZones);
-    const metrics = metricsOption("f32", wanted);
-    const answer = await network.readBlocks(collection, zones, { metrics });
-    const blocks = answer.responses.flatMap((response) => response.blocks);
+    const answer = await network.readBlocks(collection, zones, { columns: wanted?.length ? wanted : null });
+    const blocks = answer.answers.flatMap((response) => response.blocks);
     return { ...blockSums(space, blocks, view, kinds), zones: zones.length };
   }
 
@@ -787,10 +778,7 @@ export function createHeatWorker(env) {
         case "RECONCILE":
           return await reconcile(true);
         case "CLEAR_CACHE":
-          network?.clearCache({
-            owners: payload?.owners !== false,
-            metrics: payload?.metrics === true,
-          });
+          network?.clearCache({ owners: payload?.owners !== false, stats: payload?.stats === true });
           nearby?.reset();
           return await reconcile(true);
         case "FORGET_PEER":

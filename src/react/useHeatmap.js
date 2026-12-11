@@ -285,9 +285,3 @@ export function useHeatmap(props) {
     setAutoDelta,
   };
 }
-
-/**
- * @deprecated Renamed useHeatmap (it is the heat pipeline, not a grid
- * worker); this alias is the same function and goes in a later major.
- */
-export const useGridWorker = useHeatmap;

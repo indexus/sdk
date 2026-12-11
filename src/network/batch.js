@@ -1,13 +1,29 @@
+// The batching of block reads: the readers of one collection in the same
+// microtask become one union of zones, cut into `/blocks` requests of at
+// most `maxZones`, run `maxParallel` at a time. A reader resolves with the
+// requests that carried its zones, merged, as soon as its own zones are in.
+
 import { MAX_READ_LOCATIONS } from "../api/limits.js";
 import { checkRead, canceledRead } from "../api/transport.js";
-import { mergeRawChunks } from "./helpers.js";
 
 /**
- * Coalesces concurrent block reads per collection inside one microtask,
- * merges their zones into minimal /blocks requests, splits oversized unions
- * into chunks, and runs chunks in bounded parallel waves. A reader resolves
- * with the chunks that carried its zones, merged.
+ * @typedef {{ answers: import("../api/blocks.js").Answer[], empty: string[], unresolved: string[] }} Outcome
+ *   what one or several requests said of their zones
  */
+
+/** Each answer and zone once, whatever the number of requests that carried it. */
+export function mergeOutcomes(outcomes) {
+  const answers = new Set();
+  const empty = new Set();
+  const unresolved = new Set();
+  for (const outcome of outcomes) {
+    if (!outcome) continue;
+    for (const answer of outcome.answers) answers.add(answer);
+    for (const zone of outcome.empty) empty.add(zone);
+    for (const zone of outcome.unresolved) unresolved.add(zone);
+  }
+  return { answers: [...answers], empty: [...empty], unresolved: [...unresolved] };
+}
 
 function chunkArray(arr, chunkSize) {
   const out = [];
@@ -17,26 +33,20 @@ function chunkArray(arr, chunkSize) {
   return out;
 }
 
-export class BlockPool {
+export class BlockBatch {
   /**
    * @param {{
-   *   maxChunkSize?: number,
-   *   maxParallelChunks?: number,
-   *   fetchChunk: (collection: string, locations: string[], refresh: boolean, signal: AbortSignal) =>
-   *     Promise<import("./blocks.js").RawChunk>,
+   *   maxZones?: number,
+   *   maxParallel?: number,
+   *   request: (collection: string, zones: string[], fresh: boolean, signal: AbortSignal) => Promise<Outcome>,
    * }} options
    */
-  constructor(options = {}) {
-    const maxChunk = Number(options.maxChunkSize) > 0 ? Math.floor(options.maxChunkSize) : 128;
-    const maxParallel =
-      Number(options.maxParallelChunks) > 0 ? Math.floor(options.maxParallelChunks) : 64;
+  constructor({ maxZones = 128, maxParallel = 64, request }) {
+    this.maxZones = Math.min(MAX_READ_LOCATIONS, Math.max(1, Math.floor(maxZones)));
+    this.maxParallel = Math.max(1, Math.floor(maxParallel));
+    this.request = request;
 
-    this.maxChunkSize = Math.min(MAX_READ_LOCATIONS, Math.max(1, maxChunk));
-    this.maxParallelChunks = Math.max(1, maxParallel);
-    this.fetchChunk = options.fetchChunk;
-    if (typeof this.fetchChunk !== "function") throw new Error("BlockPool requires fetchChunk");
-
-    /** @type {Map<string, { union: Set<string>, waiters: WaiterEntry[], refresh: boolean }>} */
+    /** @type {Map<string, { union: Set<string>, waiters: WaiterEntry[], fresh: boolean }>} */
     this._pending = new Map();
     this._flushScheduled = false;
   }
@@ -44,13 +54,13 @@ export class BlockPool {
   /**
    * @param {string} collection
    * @param {string[]} locations
-   * @param {boolean} [refresh] one refreshing caller upgrades the whole wave:
-   *   the union is fetched once, and a fresher answer is never wrong for the
-   *   callers that did not ask for it.
+   * @param {boolean} [fresh] one fresh reader makes the whole union fresh:
+   *   it is read once, and a fresher answer is never wrong for the readers
+   *   that did not ask for it.
    * @param {AbortSignal} [signal]
-   * @returns {Promise<import("./blocks.js").RawChunk>}
+   * @returns {Promise<Outcome>}
    */
-  submit(collection, locations, refresh = false, signal) {
+  submit(collection, locations, fresh = false, signal) {
     try {
       checkRead(signal);
     } catch (error) {
@@ -59,14 +69,14 @@ export class BlockPool {
     return new Promise((resolve, reject) => {
       let slot = this._pending.get(collection);
       if (!slot) {
-        slot = { union: new Set(), waiters: [], refresh: false };
+        slot = { union: new Set(), waiters: [], fresh: false };
         this._pending.set(collection, slot);
       }
-      if (refresh) slot.refresh = true;
+      if (fresh) slot.fresh = true;
       for (const location of locations) slot.union.add(location);
 
       const waiter = {
-        // What `fetchChunk` returned for the chunks of this waiter's zones.
+        // What `request` returned for the chunks of this waiter's zones.
         chunks: [],
         remaining: new Set(locations),
         settled: false,
@@ -130,7 +140,7 @@ export class BlockPool {
 
   /**
    * @param {string} collection
-   * @param {{ union: Set<string>, waiters: WaiterEntry[], refresh?: boolean }} bucket
+   * @param {{ union: Set<string>, waiters: WaiterEntry[], fresh?: boolean }} bucket
    */
   async _flushCollection(collection, bucket) {
     try {
@@ -144,7 +154,7 @@ export class BlockPool {
         waiter.cleanup();
         try {
           if (failed) waiter.reject(error);
-          else waiter.resolve(mergeRawChunks(waiter.chunks));
+          else waiter.resolve(mergeOutcomes(waiter.chunks));
         } catch (err) {
           waiter.reject(err);
         }
@@ -156,10 +166,10 @@ export class BlockPool {
           dependents.get(location).push(waiter);
         }
       }
-      const chunks = chunkArray(unionList, this.maxChunkSize);
+      const chunks = chunkArray(unionList, this.maxZones);
       bucket.active = new Set();
-      for (let i = 0; i < chunks.length; i += this.maxParallelChunks) {
-        const wave = chunks.slice(i, i + this.maxParallelChunks);
+      for (let i = 0; i < chunks.length; i += this.maxParallel) {
+        const wave = chunks.slice(i, i + this.maxParallel);
         await Promise.all(
           wave.map(async (pendingLocations) => {
             const locations = pendingLocations.filter((loc) =>
@@ -172,10 +182,10 @@ export class BlockPool {
               failed = false,
               fetched;
             try {
-              fetched = await this.fetchChunk(
+              fetched = await this.request(
                 collection,
                 locations,
-                bucket.refresh === true,
+                bucket.fresh === true,
                 chunk.controller.signal,
               );
             } catch (err) {

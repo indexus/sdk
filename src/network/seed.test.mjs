@@ -1,5 +1,5 @@
 /**
- * seedPeers: the node table a previous session ended on, handed back so the
+ * seeds: the node table a previous session ended on, handed back so the
  * first read of the next one is routable without waiting on discovery.
  */
 
@@ -10,6 +10,7 @@ import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
 import { Zone } from "../tree/zone.js";
 import { withBlocks } from "./stub.testkit.mjs";
+import { zoneKey } from "../tree/alphabet.js";
 
 const BOOT = "AAAAAAAAAAAAAAAA";
 const OWNER = "BBBBBBBBBBBBBBBB";
@@ -38,13 +39,11 @@ function stubApi({ answerPing = true } = {}) {
   };
 }
 
-function connect(api, seedPeers) {
-  return new Network("http", withBlocks(api), [HOST], 4, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
-    seedPeers,
-  });
+function connect(api, seeds) {
+  return new Network({ api: withBlocks(api), hosts: [HOST], concurrency: 4, mode: "local",
+    discovery: false,
+    freshMaxAge: 0,
+    seeds });
 }
 
 test("a restored table is routable on the first read", async () => {
@@ -88,7 +87,7 @@ test("a session survives bootstrap hosts being down when a table was restored", 
   );
 });
 
-test("listPeers round-trips through seedPeers, as the dashboard stores it", async () => {
+test("listPeers round-trips through seeds, as the dashboard stores it", async () => {
   const api = stubApi();
   const first = connect(api, [{ name: OWNER, ip: "10.0.0.2", port: 21002 }]);
   await first.whenReady();
@@ -145,8 +144,8 @@ test("a seed that turned out unreachable is not restored again", async () => {
   // What _directRound does to a peer that would not answer.
   const owner = net.listPeers().find((p) => p.hash === OWNER);
   assert.ok(owner, "seed was in the table to begin with");
-  net._table.remove(new Peer(OWNER, ["10.0.0.2"], 21002, "10.0.0.2").id());
-  net._hintRejected.add(OWNER);
+  net.peers.table.remove(new Peer(OWNER, ["10.0.0.2"], 21002, "10.0.0.2").id());
+  net.peers.rejected.add(OWNER);
 
   await net.discoverPeers();
   assert.deepEqual(
@@ -158,13 +157,13 @@ test("a seed that turned out unreachable is not restored again", async () => {
 test("forgetPeer removes contact and owner pins for the session", async () => {
   const net = connect(stubApi(), [{ name: OWNER, ip: "10.0.0.2", port: 21002 }]);
   await net.whenReady();
-  const owner = net._table.peers().find((peer) => peer.hash() === OWNER);
-  net._owners.set("demo/aa", owner);
+  const owner = net.peers.table.peers().find((peer) => peer.hash() === OWNER);
+  net.peers.rememberOwner("demo", "aa", owner);
 
   assert.equal(net.forgetPeer(OWNER), true);
   assert.ok(!net.listPeers().some((peer) => peer.hash === OWNER));
-  assert.equal(net._owners.has("demo/aa"), false);
-  assert.equal(net._hintRejected.has(OWNER), true);
+  assert.equal(net.peers.owners.has(zoneKey("demo", "aa")), false);
+  assert.equal(net.peers.rejected.has(OWNER), true);
 });
 
 test("a manually forgotten bootstrap is not re-added by discoverPeers", async () => {

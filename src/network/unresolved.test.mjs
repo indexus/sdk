@@ -1,6 +1,6 @@
 /**
- * Soft-miss recovery: when direct cannot pick a peer (incomplete table), it
- * must not cache [] forever — discovery may fill owners later.
+ * A zone no peer could answer is unresolved, never empty: it is not cached,
+ * so that a table that grew answers it later.
  */
 
 import test from "node:test";
@@ -9,20 +9,23 @@ import assert from "node:assert/strict";
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
 import { Zone } from "../tree/zone.js";
-import { zoneKey } from "../tree/alphabet.js";
 import { withBlocks } from "./stub.testkit.mjs";
+import { ZoneCache } from "./cache.js";
 
 const BOOT = "AAAAAAAAAAAAAAAA";
 const OWNER = "BBBBBBBBBBBBBBBB";
 const HOST = "127.0.0.1|21000";
 const COLLECTION = "demoCollection00";
 const ZONE = "zzzz";
+const KEY = ZoneCache.key(COLLECTION, ZONE, "f32");
 
-test("direct soft-miss stays uncached until a peer can answer", async () => {
+test("a local read on an empty table leaves its zone unresolved and uncached", async () => {
   const calls = { sets: 0 };
+  let bootstrap = true;
 
   const api = {
     async ping(_protocol, ip, port) {
+      if (!bootstrap) throw Object.assign(new Error("down"), { code: "ERR_NETWORK" });
       return new Peer(BOOT, [ip], Number(port), ip);
     },
     async neighbors() {
@@ -41,25 +44,29 @@ test("direct soft-miss stays uncached until a peer can answer", async () => {
     },
   };
 
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: 4,
+    mode: "local",
+    discovery: false,
+    freshMaxAge: 0,
   });
   await net.whenReady();
 
   // Empty the peer table — classic incomplete-table soft miss.
-  for (const peer of [...net._table.peers()]) {
-    net._table.remove(peer.id());
-  }
+  // The bootstrap host goes down and leaves the table.
+  bootstrap = false;
+  for (const peer of net.peers.table.peers()) net.peers.table.remove(peer.id());
   assert.equal(net.listPeers().length, 0);
 
-  await assert.rejects(net.readZones(COLLECTION, [ZONE]), { name: "IncompleteReadError" });
-  assert.equal(net._cache.size, 0, "soft miss must not permanently cache empty");
+  const cold = await net.readBlocks(COLLECTION, [ZONE]);
+  assert.deepEqual(cold.unresolved, [ZONE]);
+  assert.equal((await net.readZones(COLLECTION, [ZONE])).has(ZONE), false, "unknown, not empty");
+  assert.equal(net.stats().cacheZones, 0, "an unresolved zone is not cached");
 
   // Peer table grows (owner appears).
-  const owner = new Peer(OWNER, ["127.0.0.1"], 21001, "127.0.0.1");
-  net._table.insert(owner.id(), owner);
+  net.peers.insert(new Peer(OWNER, ["127.0.0.1"], 21001, "127.0.0.1"));
 
   const warm = await net.readZones(COLLECTION, [ZONE]);
   assert.equal(warm.get(ZONE)?.length, 1, "retry after peers appear succeeds");
@@ -83,28 +90,31 @@ test("a non-empty cached zone is not erased by a later empty wire answer", async
     },
   };
 
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: 4,
+    mode: "local",
+    discovery: false,
+    freshMaxAge: 0,
   });
   await net.whenReady();
 
   const warm = await net.readZones(COLLECTION, [ZONE]);
   assert.equal(warm.get(ZONE)?.length, 1);
-  const cacheKey = zoneKey(COLLECTION, ZONE);
-  assert.equal(net._cache.get(cacheKey)?.length, 1);
+  const cache = net.reads.cache;
+  assert.ok(cache.get(KEY)?.answer);
 
-  // Simulate a redirect-loop / root-miss empty write.
-  net._putCacheChildren(cacheKey, []);
-  assert.equal(net._cache.get(cacheKey)?.length, 1, "warm item payload must stay in RAM");
+  // A later answer without rows for the zone.
+  cache.put(KEY, null, Date.now());
+  assert.ok(cache.get(KEY)?.answer, "the rows stay");
 
-  // Explicit wipe still works.
+  // An explicit wipe still works.
   net.clearCache();
-  assert.equal(net._cache.has(cacheKey), false);
+  assert.equal(cache.get(KEY), undefined);
 });
 
-test("discoverMesh invalidates cached empties when peers are added", async () => {
+test("a table that grows forgets the zones read empty", async () => {
   const api = {
     async ping(_protocol, ip, port) {
       return new Peer(BOOT, [ip], Number(port), ip);
@@ -117,29 +127,32 @@ test("discoverMesh invalidates cached empties when peers are added", async () =>
     },
   };
 
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: 4,
+    mode: "local",
+    discovery: false,
+    freshMaxAge: 0,
   });
   await net.whenReady();
 
-  const cacheKey = zoneKey(COLLECTION, "orphan");
-  net._cache.set(cacheKey, []);
-  net._cacheFetchedAt.set(cacheKey, Date.now());
+  await net.readZones(COLLECTION, ["orphan"]);
+  const key = ZoneCache.key(COLLECTION, "orphan", "f32");
+  assert.equal(net.reads.cache.get(key)?.answer, null, "read empty");
 
   const added = await net.discoverMesh();
   assert.ok(added >= 1, `owner folded into the table (added=${added})`);
-  assert.equal(net._cache.has(cacheKey), false, "empty cache entry dropped");
+  assert.equal(net.reads.cache.get(key), undefined, "the empty zone is forgotten");
 });
 
-for (const navigation of ["direct", "ingress"]) {
+for (const mode of ["local", "routed"]) {
   for (const failure of [
     { response: { status: 503 } },
     { response: { status: 429 } },
     { code: "ECONNABORTED" },
   ]) {
-    test(`${navigation} retains a healthy owner after transient ${failure.code || failure.response.status}`, async () => {
+    test(`${mode} retains a healthy owner after transient ${failure.code || failure.response.status}`, async () => {
       let unavailable = true;
       const api = {
         async ping(_protocol, ip, port) {
@@ -151,22 +164,25 @@ for (const navigation of ["direct", "ingress"]) {
         async readBlocks(_protocol, _peer, _collection, locations) {
           if (unavailable) throw Object.assign(new Error("temporarily busy"), failure);
           return {
-            elements: locations.map(
-              (location) => new Zone(COLLECTION, location + "0", 7, [70]),
-            ),
+            elements: locations.map((location) => new Zone(COLLECTION, location + "0", 7, [70])),
             redirects: [],
           };
         },
       };
-      const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
-        navigation,
-        meshDiscovery: false,
+      const net = new Network({
+        api: withBlocks(api),
+        hosts: [HOST],
+        concurrency: 4,
+        mode,
+        discovery: false,
       });
       await net.whenReady();
-      await assert.rejects(net.readZones(COLLECTION, [ZONE]));
+      // A routed read fails; a local one leaves the zone unresolved.
+      const first = await net.readZones(COLLECTION, [ZONE]).catch(() => null);
+      assert.equal(mode === "routed" ? first : first.has(ZONE), mode === "routed" ? null : false);
       assert.equal(net.listPeers().length, 1);
-      assert.equal(net._hintRejected.has(BOOT), false);
-      assert.equal(net._cache.has(zoneKey(COLLECTION, ZONE)), false);
+      assert.equal(net.peers.rejected.has(BOOT), false);
+      assert.equal(net.reads.cache.get(KEY), undefined);
       unavailable = false;
       assert.equal((await net.readZones(COLLECTION, [ZONE])).get(ZONE)[0].count(), 7);
     });

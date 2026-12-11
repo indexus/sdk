@@ -1,5 +1,5 @@
 /**
- * Direct navigation over a batch that straddles owners: one answer names one
+ * A local read over a batch that straddles owners: one answer names one
  * peer per missed location, the client folds them all into its table and
  * regroups the leftovers by owner instead of walking one location at a time.
  */
@@ -60,10 +60,13 @@ function stubApi({ owners, hosts, alsoServes = {} }) {
 }
 
 async function connected(api) {
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: 4,
+    mode: "local",
+    discovery: false,
+    freshMaxAge: 0,
   });
   await net.whenReady();
   return net;
@@ -161,9 +164,10 @@ test("a peer this client already failed to reach is not re-pinned by a read", as
   const hosts = { [OWNER_1]: { ip: "10.0.0.2", port: 21002 } };
   const api = stubApi({ owners: { aa: OWNER_1 }, hosts });
   const net = await connected(api);
-  net._hintRejected.add(OWNER_1);
+  net.peers.rejected.add(OWNER_1);
 
-  await assert.rejects(net.readZones(COLLECTION, ["aa"]), { name: "IncompleteReadError" });
+  const zones = await net.readZones(COLLECTION, ["aa"]);
+  assert.equal(zones.has("aa"), false, "its zone stays unresolved");
 
   assert.ok(
     api.requests.every((r) => r.peer !== OWNER_1),

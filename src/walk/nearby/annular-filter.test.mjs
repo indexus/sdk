@@ -18,10 +18,10 @@ function fixture({gps=false,projected=false,step=10}={}){
  const zone=projected?new Record(name,hash,[1],'projection'):new Zone(name,hash,rows.length,[rows.length]);
  if(projected)zone._terminal=false;
  const emitted=[],reads=[];
- const network={getConcurrency:()=>2,readZones:readZonesOf(async(_name,location)=>{
+ const network={concurrency:2,readZones:readZonesOf(async(_name,location)=>{
   reads.push(['sets',location]);if(location==='@')return [zone];assert.equal(location,hash);return rows;
  })};
- if(projected)network.loadRecords=async(_name,location)=>{reads.push(['records',location]);assert.equal(location,hash);return rows;};
+ if(projected)network.readRecords=async(_name,location)=>{reads.push(['records',location]);assert.equal(location,hash);return rows;};
  const local=new Nearby({[name]:space},{cap:1,step,origins:{[dimension.name()]:dimension.newPoint(origin)},filters:{[dimension.name()]:dimension.newFilter([5,10],gps?[0,0]:[0])}},{send:items=>emitted.push(...items)},{send(){}},network);
  return {local,emitted,reads,hash,dimension,zone,origin,space};
 }

@@ -14,7 +14,7 @@ const PUBLIC = [
   "Collection",
   "ContentAssets",
   "GatewaySession",
-  "LOCATION_ALPHABET",
+  "ROUTING_ALPHABET",
   "Linear",
   "Nearby",
   "Network",
@@ -67,6 +67,7 @@ const PUBLIC = [
   "mergeSubtreeFingerprints",
   "numericHistogram",
   "numericFacet",
+  "ownerFromHeaders",
   "scalarFacet",
   "numericStats",
   "parent",
@@ -100,5 +101,5 @@ test("the root re-exports the tree implementations, not copies", () => {
   ]) {
     assert.equal(sdk[name], tree[name], name);
   }
-  assert.equal(sdk.LOCATION_ALPHABET, tree.ROUTING_ALPHABET);
+  assert.equal(sdk.ROUTING_ALPHABET, tree.ROUTING_ALPHABET);
 });

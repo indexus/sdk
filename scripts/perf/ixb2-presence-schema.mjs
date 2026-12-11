@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {decodeBlocks,suffixAt} from "../../src/wire/block.js";
-import {presenceMasks} from "../../src/walk/presence.js";
+import {presenceMasks} from "../../src/query/presence.js";
 
 const dir = process.argv[2];
 const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";

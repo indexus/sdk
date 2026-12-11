@@ -25,13 +25,20 @@ test("GET /fingerprint: tokens and sum in hex, the count as a decimal string", a
   });
 });
 
-test("zero tokens are an inconclusive probe; a short body or another algorithm is refused", async () => {
-  const answers = [reply(200, header, body(0)), reply(200, header, Buffer.alloc(32)), reply(200, {}, body(1)), reply(200, header, body(1, 5, 0n))];
+test("204 is no observation; zero tokens, a short body or another algorithm is refused", async () => {
+  const answers = [
+    reply(204),
+    reply(200, header, body(0)),
+    reply(200, header, Buffer.alloc(32)),
+    reply(200, {}, body(1)),
+    reply(200, header, body(1, 5, 0n)),
+  ];
   await withNode(
     (req, res) => answers.shift()(req, res),
     async (peer) => {
       const probe = () => readLocalFingerprint("http", peer, collection, "@");
-      assert.deepEqual(await probe(), { fingerprint: null, guard: null, monoid: null });
+      assert.equal(await probe(), null);
+      await assert.rejects(probe(), /zero tokens/);
       await assert.rejects(probe(), /32 bytes/);
       await assert.rejects(probe(), /not sha256-add256-v1/);
       await assert.rejects(probe(), /empty subtree/);

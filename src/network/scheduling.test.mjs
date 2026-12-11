@@ -1,6 +1,7 @@
 /**
- * readBlocks must take a Throttler slot — otherwise Promise.all across peers
- * ignores Network.concurrency and the browser opens unbounded sockets.
+ * Every peer call takes a slot of the one scheduler: otherwise Promise.all
+ * across peers ignores Network.concurrency and the browser opens unbounded
+ * sockets.
  */
 
 import test from "node:test";
@@ -14,7 +15,7 @@ import { withBlocks } from "./stub.testkit.mjs";
 const NODE = "AAAAAAAAAAAAAAAA";
 const HOST = "127.0.0.1|21000";
 
-test("block reads respect the concurrency pool", async () => {
+test("block reads respect the scheduler's concurrency", async () => {
   let inFlight = 0;
   let peak = 0;
   const api = {
@@ -35,23 +36,26 @@ test("block reads respect the concurrency pool", async () => {
   };
 
   const poolLimit = 3;
-  const net = new Network("http", withBlocks(api), [HOST], poolLimit, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
-    // One zone per chunk, every chunk at once: only the throttler bounds them.
-    maxChunkSize: 1,
-    maxParallelChunks: 12,
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: poolLimit,
+    mode: "local",
+    discovery: false,
+    freshMaxAge: 0,
+    // One zone per request, every request at once: only the scheduler bounds them.
+    maxZones: 1,
+    maxParallel: 12,
   });
   await net.whenReady();
 
   // Collection id must be peer-id width (16 chars → 12-byte XOR keys) or
-  // `_nearestExcluding` returns null and the round never hits the wire.
+  // the nearest peer is null and the round never hits the wire.
   const collection = "demoCollection00";
   // Distinct wire rounds: different zones, no cache reuse.
   const jobs = [];
   for (let i = 0; i < 12; i++) {
-    jobs.push(net.readZones(collection, [`z${i}`], { refresh: true, force: true }));
+    jobs.push(net.readZones(collection, [`z${i}`], { mode: "fresh", maxAge: 0 }));
   }
   await Promise.all(jobs);
 
@@ -69,10 +73,13 @@ test("peerUrl gateway keeps one browser origin and encodes peer IP", async () =>
     peerUrl("http", "51.44.108.166", 21000, "/blocks", "http://127.0.0.1:3847/api/p2p"),
     "http://127.0.0.1:3847/api/p2p/51.44.108.166/21000/blocks",
   );
-  assert.equal(peerUrl("https", "10.0.0.1", 21014, "/blocks", null), "https://10.0.0.1:21014/blocks");
+  assert.equal(
+    peerUrl("https", "10.0.0.1", 21014, "/blocks", null),
+    "https://10.0.0.1:21014/blocks",
+  );
 });
 
-test("content body consumers retain their wire slot until preparation ends", async () => {
+test("content body consumers retain their slot until preparation ends", async () => {
   let active = 0,
     peak = 0;
   const api = {
@@ -89,9 +96,12 @@ test("content body consumers retain their wire slot until preparation ends", asy
       }
     },
   };
-  const net = new Network("http", withBlocks(api), [HOST], 2, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: 2,
+    mode: "local",
+    discovery: false,
   });
   await net.whenReady();
   await Promise.all(
@@ -109,7 +119,7 @@ test("content body consumers retain their wire slot until preparation ends", asy
   assert.equal(active, 0);
 });
 
-test("large coalesced reads respect the Go location budget even with an oversized configuration", async () => {
+test("large batches respect the core's zone budget even with an oversized configuration", async () => {
   const sizes = [];
   const api = {
     async ping(_protocol, ip, port) {
@@ -123,10 +133,13 @@ test("large coalesced reads respect the Go location budget even with an oversize
       };
     },
   };
-  const net = new Network("http", withBlocks(api), [HOST], 4, 5000, {
-    maxChunkSize: 100000,
-    meshDiscovery: false,
-    navigation: "ingress",
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: [HOST],
+    concurrency: 4,
+    maxZones: 100000,
+    discovery: false,
+    mode: "routed",
   });
   await net.whenReady();
   const locations = Array.from({ length: 2050 }, (_, i) => i.toString(36).padStart(3, "0"));

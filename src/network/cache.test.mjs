@@ -1,6 +1,6 @@
 /**
- * Read cache: single-flight per zone and the `refresh` floor that keeps a
- * repeating repair walk off the wire.
+ * The zone cache of a session: single-flight per zone, and the `freshMaxAge`
+ * floor that keeps a repeating repair walk off the wire.
  */
 
 import test from "node:test";
@@ -37,8 +37,8 @@ function stubApi({ gate } = {}) {
   };
 }
 
-async function connected(api, readOptions = {}) {
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, readOptions);
+async function connected(api, options = {}) {
+  const net = new Network({ api: withBlocks(api), hosts: [HOST], concurrency: 4, ...options });
   await net.whenReady();
   return net;
 }
@@ -74,35 +74,36 @@ test("a zone already on the wire is joined, not requested twice", async () => {
   );
 });
 
-test("refresh reuses an answer that is younger than the refresh floor", async () => {
+test("a fresh read reuses an answer younger than freshMaxAge", async () => {
   const api = stubApi();
   const net = await connected(api);
   await net.readZones(COLLECTION, ["aa"]);
   const before = api.requests.length;
 
-  await net.readZones(COLLECTION, ["aa"], { refresh: true });
+  await net.readZones(COLLECTION, ["aa"], { mode: "fresh" });
   assert.equal(api.requests.length, before);
 });
 
-test("refreshTtlMs=0 keeps refresh unconditional", async () => {
+test("freshMaxAge=0 sends every fresh read", async () => {
   const api = stubApi();
-  const net = await connected(api, { refreshTtlMs: 0 });
+  const net = await connected(api, { freshMaxAge: 0 });
   await net.readZones(COLLECTION, ["aa"]);
   const before = api.requests.length;
 
-  await net.readZones(COLLECTION, ["aa"], { refresh: true });
+  await net.readZones(COLLECTION, ["aa"], { mode: "fresh" });
   assert.equal(api.requests.length, before + 1);
 });
 
-test("invalidate drops the entry and its freshness stamp", async () => {
+test("maxAge 0 sends a fresh read whatever the floor", async () => {
   const api = stubApi();
   const net = await connected(api);
   await net.readZones(COLLECTION, ["aa"]);
   const before = api.requests.length;
 
-  net.invalidate(COLLECTION, "aa");
-  await net.readZones(COLLECTION, ["aa"], { refresh: true });
+  await net.readZones(COLLECTION, ["aa"], { mode: "fresh", maxAge: 0 });
   assert.equal(api.requests.length, before + 1);
+  await net.readZones(COLLECTION, ["aa"]);
+  assert.equal(api.requests.length, before + 1, "and its answer serves the next reads");
 });
 
 test("a write or a delete puts its zone and every zone above it back on the wire", async () => {
@@ -110,7 +111,7 @@ test("a write or a delete puts its zone and every zone above it back on the wire
   const written = [];
   api.writeRecords = async (_protocol, _peer, collection, records) => {
     written.push(...records.map((r) => ({ collection, ...r })));
-    return { owner: null };
+    return { applied: records.length, owner: null };
   };
   const net = await connected(api);
   const zones = ["@", "a", "ab", "abc", "b"];

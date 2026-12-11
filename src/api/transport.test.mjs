@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { requestPeer, ownerFromHeaders } from "./transport.js";
-import { transientReadFailure } from "../network/helpers.js";
+import { requestPeer, ownerFromHeaders, transientFailure } from "./transport.js";
 import { withNode, reply } from "./node.testkit.mjs";
 
 test("authorization and custom headers are sent; a deadline aborts the wait", async () => {
@@ -17,7 +16,7 @@ test("authorization and custom headers are sent; a deadline aborts the wait", as
         const error = await requestPeer(url + "/wait", { timeoutMs: 30 }).catch((e) => e);
         assert.equal(error.code, "ECONNABORTED");
         assert.equal(error.response, undefined);
-        assert.equal(transientReadFailure(error), true);
+        assert.equal(transientFailure(error), true);
       },
     );
   } finally {
@@ -39,10 +38,10 @@ test("an error is its status, headers and text/plain reason; 503 is transient, 4
       assert.equal(busy.response.status, 503);
       assert.equal(busy.response.headers["retry-after"], "7");
       assert.equal(busy.response.data, "busy");
-      assert.equal(transientReadFailure(busy), true);
+      assert.equal(transientFailure(busy), true);
       const missing = await requestPeer(url + "/missing").catch((e) => e);
       assert.equal(missing.response.status, 404);
-      assert.equal(transientReadFailure(missing), false);
+      assert.equal(transientFailure(missing), false);
     },
   );
 });
@@ -52,7 +51,7 @@ test("a refused connection rejects without a response and is not transient", asy
   const error = await requestPeer(url).catch((e) => e);
   assert.equal(error.code, "ERR_NETWORK");
   assert.equal(error.response, undefined);
-  assert.equal(transientReadFailure(error), false);
+  assert.equal(transientFailure(error), false);
 });
 
 test("a body is bytes, of the type asked; query parameters and the method travel", async () => {

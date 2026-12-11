@@ -1,1 +1,1 @@
-export { useHeatmap, useGridWorker } from "./useHeatmap.js";
+export { useHeatmap } from "./useHeatmap.js";

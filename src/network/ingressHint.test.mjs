@@ -37,9 +37,9 @@ function stubApi(cfg) {
  * @param {string[]} hosts
  */
 async function networkWithZeroSeed(api, hosts) {
-  const net = new Network("http", withBlocks(api), hosts, 4, 100);
+  const net = new Network({ api: withBlocks(api), hosts: hosts, concurrency: 4 });
   await net.whenReady();
-  net._routingKey = decodeUrl64(NEAR);
+  net.peers.routingKey = decodeUrl64(NEAR);
   return net;
 }
 
@@ -67,10 +67,10 @@ test("a closer ingress hint is adopted and becomes the next ingress", async () =
         : { elements: [], ingress: null },
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
-  assert.equal(net.ingressPeer().hash(), FAR);
+  assert.equal(net.peers.ingress().hash(), FAR);
 
   await net.readZones("demo", ["aa"]);
-  assert.equal(net.ingressPeer().hash(), NEAR);
+  assert.equal(net.peers.ingress().hash(), NEAR);
 
   await net.readZones("demo", ["bb"]);
   assert.deepEqual(api.calls, [FAR, NEAR]);
@@ -87,7 +87,7 @@ test("a hint that is not closer than the current ingress is ignored", async () =
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
 
   await net.readZones("demo", ["aa"]);
-  assert.equal(net.ingressPeer().hash(), NEAR);
+  assert.equal(net.peers.ingress().hash(), NEAR);
   assert.equal(net.listPeers().length, 1);
 });
 
@@ -106,15 +106,15 @@ test("an unreachable hinted peer is not adopted again", async () => {
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
 
   await net.readZones("demo", ["aa"]);
-  assert.equal(net.ingressPeer().hash(), NEAR);
+  assert.equal(net.peers.ingress().hash(), NEAR);
 
   // The hinted peer is dead: the chunk retries and falls back to the reachable
   // bootstrap, and the repeated hint must not pull us back.
   await net.readZones("demo", ["bb"]);
   assert.equal(hintedAttempts, 1);
-  assert.equal(net.ingressPeer().hash(), FAR);
+  assert.equal(net.peers.ingress().hash(), FAR);
 
   await net.readZones("demo", ["cc"]);
   assert.equal(hintedAttempts, 1);
-  assert.equal(net.ingressPeer().hash(), FAR);
+  assert.equal(net.peers.ingress().hash(), FAR);
 });

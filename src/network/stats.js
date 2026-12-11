@@ -1,11 +1,11 @@
 /**
- * Rolling client-side counters for the `/blocks` read path.
- * Snapshotted by Aggregate into the Metrics side tab.
+ * Rolling counters of a session's `/blocks` reads, for a stats panel
+ * (Network#stats).
  */
 
 const LATENCY_WINDOW = 64;
 
-export class ReadMetrics {
+export class ReadStats {
   constructor() {
     this.reset();
   }
@@ -20,10 +20,10 @@ export class ReadMetrics {
     this.responsesErr = 0;
     /** Parent locations asked for on the wire (sum). */
     this.locationsRequested = 0;
-    /** Locations answered from local cache (incl. refresh TTL). */
+    /** Zones answered from the session's cache. */
     this.cacheHits = 0;
-    /** Subset of cacheHits served despite refresh=true (TTL floor). */
-    this.ttlHits = 0;
+    /** Subset of cacheHits that served a fresh read (younger than its maxAge). */
+    this.freshHits = 0;
     /** Callers that joined an in-flight wave instead of opening a new one. */
     this.coalescedJoins = 0;
     /** Redirects received. */
@@ -63,12 +63,12 @@ export class ReadMetrics {
 
   /**
    * @param {{
-   *   cacheSize: number,
-   *   cacheCapacity: number,
+   *   cacheZones: number,
+   *   cacheBytes: number,
+   *   cacheBudget: number,
    *   inflightZones: number,
-   *   navigation?: string,
-   *   method?: string,
-   *   refreshTtlMs?: number,
+   *   mode?: string,
+   *   freshMaxAge?: number,
    * }} live
    */
   snapshot(live = {}) {
@@ -88,19 +88,19 @@ export class ReadMetrics {
     return {
       startedAt: this.startedAt,
       uptimeMs: Date.now() - this.startedAt,
-      cacheSize: live.cacheSize ?? 0,
-      cacheCapacity: live.cacheCapacity ?? 0,
+      cacheZones: live.cacheZones ?? 0,
+      cacheBytes: live.cacheBytes ?? 0,
+      cacheBudget: live.cacheBudget ?? 0,
       inflightZones: live.inflightZones ?? 0,
       inFlight: this.inFlight,
-      navigation: live.navigation ?? null,
-      method: live.method ?? null,
-      refreshTtlMs: live.refreshTtlMs ?? null,
+      mode: live.mode ?? null,
+      freshMaxAge: live.freshMaxAge ?? null,
       requests: this.requests,
       responsesOk: this.responsesOk,
       responsesErr: this.responsesErr,
       locationsRequested: this.locationsRequested,
       cacheHits: this.cacheHits,
-      ttlHits: this.ttlHits,
+      freshHits: this.freshHits,
       coalescedJoins: this.coalescedJoins,
       dupRatio,
       hitRatio,
@@ -151,9 +151,9 @@ export class ReadMetrics {
     }
   }
 
-  onCacheHit(count = 1, { ttl = false } = {}) {
+  onCacheHit(count = 1, { fresh = false } = {}) {
     this.cacheHits += count;
-    if (ttl) this.ttlHits += count;
+    if (fresh) this.freshHits += count;
   }
 
   onCoalescedJoin(count = 1) {

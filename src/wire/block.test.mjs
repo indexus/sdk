@@ -27,9 +27,9 @@ test("content type is the one of the contract", () => {
   assert.equal(BLOCK_CONTENT_TYPE, "application/vnd.indexus.block");
 });
 
-// The same files are produced by core/indexus/testdata/sets_block/reference.py
-// and matched byte for byte by the Go encoder (TestSetsBlockMatchesReferenceGolden).
-for (const name of ["basic", "edges", "dvf", "basic-f64", "align-f64", "columns", "columns-f64", "wide", "wide-f64"]) {
+// Copies of core/internal/wire/testdata/blocks, produced by its reference.py
+// and matched byte for byte by the Go encoder.
+for (const name of ["basic", "edges", "dvf", "basic-f64", "align-f64", "columns", "columns-f64", "wide", "wide-f64", "unresolved"]) {
   test(`golden file ${name} decodes to its expectation`, () => {
     const file = readFileSync(new URL(`./testdata/${name}.bin`, import.meta.url));
     const expect = JSON.parse(
@@ -37,8 +37,9 @@ for (const name of ["basic", "edges", "dvf", "basic-f64", "align-f64", "columns"
     );
     const copy = new Uint8Array(file.byteLength);
     copy.set(file);
-    const { blocks, redirects, columns } = decodeBlocks(copy.buffer);
+    const { blocks, redirects, unresolved, columns } = decodeBlocks(copy.buffer);
     assert.deepEqual(columns, expect.columns ?? null);
+    assert.deepEqual(unresolved, expect.unresolved ?? []);
     assert.equal(blocks.length, expect.sections.length);
     blocks.forEach((block, i) => {
       const want = expect.sections[i];

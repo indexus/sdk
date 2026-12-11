@@ -1,5 +1,5 @@
 // Point overlay of the heat worker: when the view holds at most `maxPoints`
-// records, those records (network.loadRecords, never the lossy /blocks
+// records, those records (network.readRecords with cache, never the lossy /blocks
 // rows) are drawn as points instead of the heatmap.
 import { ROOT } from "../tree/index.js";
 import { CHARS, childLocation } from "../walk/zones.js";
@@ -62,7 +62,7 @@ export function createPointOverlay({ space, index, network, collection, options,
     const entry = { prefix, controller: new AbortController() };
     reads.set(prefix, entry);
     network
-      .loadRecords(collection, prefix, threshold, { signal: entry.controller.signal })
+      .readRecords(collection, prefix, { limit: threshold, cache: true, signal: entry.controller.signal })
       .then(() => retryAt.delete(prefix))
       .catch((error) => {
         if (!isCanceled(error, entry.controller.signal)) retryAt.set(prefix, Date.now() + RETRY_MS);
@@ -89,7 +89,7 @@ export function createPointOverlay({ space, index, network, collection, options,
       const records = [];
       let complete = true;
       for (const prefix of prefixes) {
-        const cached = network.peekRecords(collection, prefix);
+        const cached = network.cachedRecords(collection, prefix);
         if (!cached || cached.stale) read(prefix, threshold);
         if (cached) records.push(...cached.records);
         else complete = false;

@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { GatewaySession } from "./gateway.js";
-import { Network } from "./index.js";
+import { Peers } from "./peers.js";
+import { Reads } from "./reads.js";
+import { Records } from "./records.js";
 function fixture(options = {}) {
   const calls = [];
   let fail = false;
@@ -104,24 +106,29 @@ test("native browser fetch keeps its global receiver", async () => {
 });
 
 
-test("gateway sessions walk terminal prefixes using exact reads and local summaries", async (t) => {
-  t.mock.method(Network.prototype, "discoverPeers", async () => 0);
-  t.mock.method(Network.prototype, "listPeers", () => [{}]);
+test("gateway sessions read locally: the records at each zone and its children", async (t) => {
+  t.mock.method(Peers.prototype, "discoverPeers", async () => 0);
+  t.mock.method(Peers.prototype, "list", () => [{}]);
   const reads = [];
   const location = "abcdefghijklmnop";
-  t.mock.method(Network.prototype, "readLocalRecords", async (collection, prefix, limit) => {
-    reads.push([collection, prefix, limit]);
+  t.mock.method(Records.prototype, "read", async (collection, prefix, { mode, limit }) => {
+    reads.push([collection, prefix, mode, limit]);
     return prefix === location ? [{ collection, location, id: "one", metrics: [7] }] : [];
   });
-  t.mock.method(Network.prototype, "readZones", async (_collection, [prefix]) => {
+  t.mock.method(Reads.prototype, "readZones", async (_collection, [prefix], { mode }) => {
     assert.equal(prefix, "abc");
+    assert.equal(mode, "fresh");
     return new Map([[prefix, [{ hash: () => location, count: () => 1 }]]]);
   });
   const { session } = fixture();
   const network = await session.network();
+  assert.equal(network.mode, "local");
   const collection = "Demo000000000000";
-  const records = await network.loadRecords(collection, "abc", 10);
-  assert.deepEqual(reads, [[collection, "abc", 10], [collection, location, 10]]);
+  const records = await network.readRecords(collection, "abc", { limit: 10, cache: true });
+  assert.deepEqual(reads, [
+    [collection, "abc", "local", 10],
+    [collection, location, "local", 10],
+  ]);
   assert.equal(records[0].id(), "one");
   assert.equal(records[0]._terminal, true);
 });

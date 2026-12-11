@@ -1,6 +1,6 @@
 /**
- * `direct` navigation guesses an owner by XOR distance, and the node answers a
- * wrong guess with an IXS1 redirect. The guess does not improve on its own, so
+ * A local read guesses an owner by XOR distance, and the node answers a
+ * wrong guess with an IXB2 redirect. The guess does not improve on its own, so
  * without a memory of who actually served a zone the client pays that extra
  * round trip again on every single read of the same zone.
  */
@@ -58,11 +58,9 @@ function stubApi() {
 }
 
 async function connected(api) {
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
-    navigation: "direct",
-    meshDiscovery: false,
-    refreshTtlMs: 0,
-  });
+  const net = new Network({ api: withBlocks(api), hosts: [HOST], concurrency: 4, mode: "local",
+    discovery: false,
+    freshMaxAge: 0 });
   await net.whenReady();
   return net;
 }
@@ -71,11 +69,11 @@ test("a zone is re-read straight from the peer that served it", async () => {
   const api = stubApi();
   const net = await connected(api);
 
-  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
   const firstRedirects = api.calls.redirects;
   assert.equal(firstRedirects, 1, "the cold read has to discover the owner");
 
-  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
   assert.equal(
     api.calls.redirects,
     firstRedirects,
@@ -89,17 +87,17 @@ test("a zone is re-read straight from the peer that served it", async () => {
 test("a forgotten owner is dropped once it leaves the table", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
   const settledRedirects = api.calls.redirects;
 
   // The owner goes away: the memory must not pin reads to a peer the table no
   // longer holds. Falling back to the XOR guess costs one redirect again,
   // which is exactly the signal that the stale entry was dropped.
-  for (const peer of net._table.peers()) {
-    if (peer.hash() === OWNER) net._table.remove(peer.id());
+  for (const peer of net.peers.table.peers()) {
+    if (peer.hash() === OWNER) net.peers.table.remove(peer.id());
   }
 
-  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
   assert.equal(
     api.calls.redirects,
     settledRedirects + 1,

@@ -110,7 +110,7 @@ async function queryLayer(selectedList) {
   for (const element of selectedList) {
     if (
       element instanceof Record ||
-      (typeof this.network.loadRecords === "function" &&
+      (typeof this.network.readRecords === "function" &&
         element.count() > 0 &&
         element.count() <= 1000)
     ) {
@@ -124,7 +124,7 @@ async function queryLayer(selectedList) {
     parentsByColl.get(collection).push(element);
   }
 
-  await mapBounded(this.network.getConcurrency?.() || 4, items, async (item) => {
+  await mapBounded(this.network.concurrency || 4, items, async (item) => {
     try {
       await this.expand(item, (set) => {
         this.next().indexed.add(set);
@@ -149,7 +149,12 @@ async function queryLayer(selectedList) {
 
     for (const parent of parents) {
       try {
-        const elements = map.get(parent.hash()) || [];
+        const elements = map.get(parent.hash());
+        // An unresolved zone is unknown, never empty: it is not ingested.
+        if (!elements) {
+          console.warn(`Zone ${collection}/${parent.hash()} unresolved`);
+          continue;
+        }
         ingestChildren.call(this, parent, elements, (set) => {
           this.next().indexed.add(set);
         });

@@ -1,10 +1,10 @@
-import { ROOT, LOCATION_ALPHABET, BITS_PER_CHAR } from "./alphabet.js";
+import { ROOT, ROUTING_ALPHABET, BITS_PER_CHAR } from "./alphabet.js";
 
-// Alphabet index of a character code (LOCATION_ALPHABET.indexOf of the
+// Alphabet index of a character code (ROUTING_ALPHABET.indexOf of the
 // character): -1 outside the alphabet, as indexOf.
 const CHAR_INDEX = new Int8Array(128).fill(-1);
-for (let i = 0; i < LOCATION_ALPHABET.length; i++) {
-  CHAR_INDEX[LOCATION_ALPHABET.charCodeAt(i)] = i;
+for (let i = 0; i < ROUTING_ALPHABET.length; i++) {
+  CHAR_INDEX[ROUTING_ALPHABET.charCodeAt(i)] = i;
 }
 
 function charIndex(hash, l) {
@@ -184,7 +184,7 @@ class Space {
         }
       }
       const baseIndex = (shifts[l] + idx) % 64;
-      hash += LOCATION_ALPHABET.charAt(baseIndex);
+      hash += ROUTING_ALPHABET.charAt(baseIndex);
     }
 
     return hash;

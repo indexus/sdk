@@ -1,21 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BlockPool } from "./blockPool.js";
+import { BlockBatch } from "./batch.js";
 
 test("ready readers resolve while an unrelated chunk remains blocked; failures stay local", async () => {
   let release;
   const slow = new Promise((resolve) => {
     release = resolve;
   });
-  const pool = new BlockPool({
-    maxChunkSize: 1,
-    maxParallelChunks: 2,
-    fetchChunk: async (_c, locations) => {
+  const pool = new BlockBatch({
+    maxZones: 1,
+    maxParallel: 2,
+    request: async (_c, locations) => {
       if (locations[0] === "b") {
         await slow;
         throw new Error("offline b");
       }
-      return { responses: [`answer ${locations[0]}`], empty: [] };
+      return { answers: [`answer ${locations[0]}`], empty: [], unresolved: [] };
     },
   });
   const a = pool.submit("c", ["a"]);
@@ -31,7 +31,7 @@ test("ready readers resolve while an unrelated chunk remains blocked; failures s
         timeout = setTimeout(() => reject(new Error("a blocked behind b")), 1000);
       }),
     ]);
-    assert.deepEqual(ready, { responses: ["answer a"], empty: [] });
+    assert.deepEqual(ready, { answers: ["answer a"], empty: [], unresolved: [] });
   } finally {
     clearTimeout(timeout);
     release();
@@ -40,8 +40,8 @@ test("ready readers resolve while an unrelated chunk remains blocked; failures s
 });
 
 test("a chunk rejected without an Error still rejects its dependent reader", async () => {
-  const pool = new BlockPool({
-    fetchChunk: () => Promise.reject(undefined),
+  const pool = new BlockBatch({
+    request: () => Promise.reject(undefined),
   });
   await pool.submit("c", ["a"]).then(
     () => assert.fail("failed chunk resolved"),

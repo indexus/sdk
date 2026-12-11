@@ -1,115 +1,144 @@
-// Children kept after a read.
+// The one cache of a session's reads: the IXB2 answers it received, kept as
+// decoded blocks per zone in a block store (store/) under one byte budget.
+// readBlocks hands the answers back; readZones builds Zones and Records from
+// the same blocks when asked. A zone is cached with rows or as empty; an
+// unresolved zone is never cached: it is unknown, not empty.
 
-import { parent, zoneKey } from "../tree/alphabet.js";
-import { putLru, touchLru } from "../store/lru.js";
+import { ROOT, parent, zoneKey } from "../tree/alphabet.js";
+import { createBlockStore } from "../store/index.js";
+import { touchLru } from "../store/lru.js";
 
+/** @typedef {import("../api/blocks.js").Answer} Answer */
 /**
- * LRU bump for an existing cache entry; undefined if absent.
- * @param {string} cacheKey
- * @returns {any[] | undefined}
+ * @typedef {{ answer: Answer | null, handles: number[], at: number, count: number }} Entry
+ *   `answer` null: the zone was read and is empty
  */
-export function _touchCacheEntry(cacheKey) {
-  return touchLru(this._cache, cacheKey);
+
+/** Every rows section of `answer` whose parent is `zone`. */
+export function sectionsOf(answer, zone) {
+  return answer.blocks.filter((block) => (block.parent || ROOT) === zone);
 }
 
-/**
- * @param {string} cacheKey
- * @param {any[]} bucket
- *   Refuse to replace a non-empty cached zone with `[]`. Redirect loops /
- *   thin-table misses otherwise erase item values from RAM while the zone
- *   key appears to still exist. Explicit Clear cache still wipes via
- *   `clearCache`.
- */
-export function _putCacheChildren(cacheKey, bucket) {
-  const next = Array.isArray(bucket) ? bucket : [];
-  if (next.length === 0) {
-    const previous = this._cache.get(cacheKey);
-    if (Array.isArray(previous) && previous.length > 0) {
-      // Keep the warm answer; bump LRU so it is not the next eviction.
-      this._touchCacheEntry(cacheKey);
-      return;
+const countOf = (blocks) =>
+  blocks.reduce((sum, block) => block.count.reduce((s, c) => s + c, sum), 0);
+
+export class ZoneCache {
+  /**
+   * @param {{ budgetBytes: number, maxZones?: number }} options
+   */
+  constructor({ budgetBytes, maxZones = 65536 }) {
+    this.budgetBytes = budgetBytes;
+    this.store = createBlockStore({ budgetBytes });
+    this.maxZones = maxZones;
+    /** entry key → Entry, least recently used first */
+    /** @type {Map<string, Entry>} */
+    this.entries = new Map();
+    /** @type {Map<string, Set<string>>} zone key → its entry keys, one per metrics */
+    this.zones = new Map();
+    /** @type {Map<number, string>} handle → entry key */
+    this.keys = new Map();
+    this.nextHandle = 0;
+  }
+
+  /** The entry key of a zone read with `metrics` (width and columns). */
+  static key(collection, zone, metrics) {
+    return `${zoneKey(collection, zone)};${metrics}`;
+  }
+
+  static zoneOf(key) {
+    return key.slice(0, key.lastIndexOf(";"));
+  }
+
+  get size() {
+    return this.entries.size;
+  }
+
+  get bytes() {
+    return this.store.bytes;
+  }
+
+  /**
+   * The entry of a zone, which becomes the most recently used; undefined
+   * when absent, or when its answer was transferred to another thread.
+   * @returns {Entry | undefined}
+   */
+  get(key) {
+    const entry = touchLru(this.entries, key);
+    if (!entry || !entry.answer) return entry;
+    for (const handle of entry.handles) {
+      if (this.store.get(handle) !== undefined) continue;
+      this.delete(key);
+      return undefined;
+    }
+    return entry;
+  }
+
+  /** The zone's blocks, views on its answer. */
+  blocks(entry) {
+    return entry.handles.map((handle) => this.store.get(handle)).filter(Boolean);
+  }
+
+  /**
+   * Keeps what a read said of one zone: its sections of `answer`, or empty
+   * when `answer` is null. An empty answer never replaces rows: a redirect
+   * loop or a thin table must not erase a zone the session holds.
+   * @returns {{ before: number | null, after: number }} the zone's count before and after
+   */
+  put(key, answer, at) {
+    const previous = this.entries.get(key);
+    const before = previous ? previous.count : null;
+    if (!answer && previous?.answer) {
+      touchLru(this.entries, key);
+      return { before, after: before };
+    }
+    if (previous) this.delete(key);
+    const zone = ZoneCache.zoneOf(key).slice(key.indexOf("/") + 1);
+    const blocks = answer ? sectionsOf(answer, zone) : [];
+    const handles = blocks.map((block) => {
+      const handle = this.nextHandle++;
+      this.store.put(handle, zone, block);
+      this.keys.set(handle, key);
+      return handle;
+    });
+    const entry = { answer, handles, at, count: countOf(blocks) };
+    while (this.entries.size >= this.maxZones) this.delete(this.entries.keys().next().value);
+    this.entries.set(key, entry);
+    const zoneKeys = this.zones.get(ZoneCache.zoneOf(key)) ?? new Set();
+    this.zones.set(ZoneCache.zoneOf(key), zoneKeys.add(key));
+    for (const handle of this.store.evict()) {
+      const evictedKey = this.keys.get(handle);
+      if (evictedKey !== undefined) this.delete(evictedKey);
+    }
+    return { before, after: entry.count };
+  }
+
+  delete(key) {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    const zoneKeys = this.zones.get(ZoneCache.zoneOf(key));
+    zoneKeys?.delete(key);
+    if (zoneKeys?.size === 0) this.zones.delete(ZoneCache.zoneOf(key));
+    for (const handle of entry.handles) this.keys.delete(handle);
+    this.store.drop(entry.handles);
+  }
+
+  /** Every read of `zone` (any metrics), and of every zone above it. */
+  deleteZoneAndAbove(collection, zone) {
+    for (let prefix = zone; prefix; prefix = parent(prefix)) {
+      for (const key of [...(this.zones.get(zoneKey(collection, prefix)) ?? [])]) this.delete(key);
     }
   }
-  putLru(this._cache, cacheKey, next, this._cacheSize, (evicted) => {
-    this._cacheFetchedAt.delete(evicted);
-  });
-  this._cacheFetchedAt.set(cacheKey, Date.now());
-}
 
-/**
- * True while the cached answer for `cacheKey` is young enough that a
- * `refresh` read may reuse it instead of going back on the wire.
- * @param {string} cacheKey
- * @param {number} now
- */
-export function _refreshWithinTtl(cacheKey, now) {
-  if (this._refreshTtlMs <= 0) return false;
-  const fetchedAt = this._cacheFetchedAt.get(cacheKey);
-  return fetchedAt !== undefined && now - fetchedAt < this._refreshTtlMs;
-}
-
-/**
- * Drop cached empty zones. Used when the peer table grows so soft-misses from
- * an incomplete table can be retried.
- */
-export function _forgetEmptyZones() {
-  for (const [key, value] of this._cache) {
-    if (!Array.isArray(value) || value.length > 0) continue;
-    this._cache.delete(key);
-    this._cacheFetchedAt.delete(key);
+  /** Empty zones go: a table that grew may route them now. */
+  deleteEmpty() {
+    for (const [key, entry] of [...this.entries]) if (!entry.answer) this.delete(key);
   }
-}
 
-/**
- * @param {string} collection
- * @param {string[]} locations
- */
-export function _anyCached(collection, locations) {
-  for (const location of locations) {
-    if (location && this._cache.has(zoneKey(collection, location))) return true;
+  clear() {
+    this.entries.clear();
+    this.zones.clear();
+    this.keys.clear();
+    this.store.clear();
   }
-  return false;
-}
-
-/**
- * Forget what this session cached for a zone it just wrote and for every
- * zone above it: their counts and sums include the write. Records cached for
- * those zones go too. A read already on the wire may still bring back the
- * value it observed before the write.
- * @param {string} collection
- * @param {string} location
- */
-export function invalidateWrite(collection, location) {
-  if (collection == null || location == null) return;
-  for (let prefix = location; prefix; prefix = parent(prefix)) this.invalidate(collection, prefix);
-  this._records?.forget(collection, location);
-}
-
-/** Drop one cached zone, so the next read goes to the wire. */
-export function invalidate(collection, location) {
-  if (collection == null || location == null) return;
-  const key = zoneKey(collection, location);
-  this._cache.delete(key);
-  this._cacheFetchedAt.delete(key);
-}
-
-/**
- * Wipe the zone cache so the next reads hit the wire.
- * Does not remount peers or drop the Network — use for A/B of direct vs
- * ingress / gateway routing without a full Data Refresh.
- *
- * @param {{ owners?: boolean, metrics?: boolean }} [opts]
- *   `owners` (default true) also drops remembered zone→peer pins so direct
- *   re-learns owners from redirects. `metrics` (default false) resets ReadMetrics.
- */
-export function clearCache(opts = {}) {
-  const clearOwners = opts.owners !== false;
-  const resetMetrics = opts.metrics === true;
-  this._cache.clear();
-  this._cacheFetchedAt.clear();
-  this._inflight.clear();
-  this._records?.clear();
-  if (clearOwners) this._owners.clear();
-  if (resetMetrics) this._metrics.reset();
-  this._emitMetrics();
 }

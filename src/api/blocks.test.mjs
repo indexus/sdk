@@ -14,25 +14,24 @@ test("GET /blocks names its zones and only the options asked", async () => {
   await withNode(reply(200, { "content-type": BLOCK_CONTENT_TYPE }, ixb2), async (peer, requests) => {
     await readBlocks("http", peer, "places", ["@", "7"]);
     await readBlocks("http", peer, "places", ["a"], {
-      deep: true,
-      refresh: true,
       mode: "local",
-      metrics: "f64;0,3",
-      via: ["X", "", "Y"],
+      width: "f64",
+      columns: [0, 3],
       routingKey: Uint8Array.of(1, 2),
     });
-    const [plain, full] = requests.map((r) => r.url);
+    await readBlocks("http", peer, "places", ["a"], { mode: "routed" });
+    await readBlocks("http", peer, "places", ["a"], { mode: "fresh" });
+    const [plain, full, routed, fresh] = requests.map((r) => r.url);
+    assert.equal(routed.searchParams.get("mode"), null, "routed is the default, never sent");
+    assert.equal(fresh.searchParams.get("mode"), "fresh");
     assert.equal(plain.pathname, "/blocks");
     assert.deepEqual([...plain.searchParams], [["collection", "places"], ["zone", "@,7"]]);
     assert.deepEqual(Object.fromEntries(full.searchParams), {
       collection: "places",
       zone: "a",
-      deep: "true",
-      refresh: "true",
       mode: "local",
       metrics: "f64",
       columns: "0,3",
-      via: "X,Y",
     });
     assert.equal(requests[1].headers["x-indexus-routing-key"], "AQI");
   });

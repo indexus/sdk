@@ -74,7 +74,9 @@ export function createBlockStore({ budgetBytes = 256 << 20 } = {}) {
     },
 
     /**
-     * The block of `handle`, which becomes the most recently used.
+     * The block of `handle`, which becomes the most recently used. A buffer
+     * transferred to another thread since (its length is now 0) leaves the
+     * store with every handle it carried.
      * @param {number} handle
      * @returns {RowsBlock | undefined}
      */
@@ -82,6 +84,10 @@ export function createBlockStore({ budgetBytes = 256 << 20 } = {}) {
       const stored = blocks.get(handle);
       if (!stored) return undefined;
       const shared = buffers.get(stored.buffer);
+      if (stored.buffer.byteLength === 0 && shared.byteLength > 0) {
+        for (const other of [...shared.handles]) release(other);
+        return undefined;
+      }
       buffers.delete(stored.buffer);
       buffers.set(stored.buffer, shared);
       return stored.block;

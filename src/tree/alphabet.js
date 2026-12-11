@@ -2,7 +2,7 @@ const ROOT = "@";
 // The one alphabet of Indexus addresses: go-indexus-core protocol.Base. Node
 // ids, zone keys, wire keys and Space cells all use it, so the 6-bit value a
 // location character stands for is the same for routing and for geometry.
-const LOCATION_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
+const ROUTING_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
 export const BITS_PER_CHAR = 6;
 // One width for every 96-bit name (go tree.Width): a vnode name and a
 // collection are 16 characters, a location 1 to 16, a zone key 12 bytes.
@@ -11,7 +11,7 @@ export const KEY_BYTES = (WIDTH * BITS_PER_CHAR) / 8;
 
 function checkChars(s) {
   for (const char of s) {
-    if (LOCATION_ALPHABET.indexOf(char) < 0) throw new Error(`${JSON.stringify(s)}: '${char}' is not in the alphabet`);
+    if (ROUTING_ALPHABET.indexOf(char) < 0) throw new Error(`${JSON.stringify(s)}: '${char}' is not in the alphabet`);
   }
 }
 
@@ -39,7 +39,7 @@ function charsToNumbers(str) {
 
   for (let i = 0; i < str.length; i++) {
     const char = str[i];
-    details[i] = LOCATION_ALPHABET.indexOf(char);
+    details[i] = ROUTING_ALPHABET.indexOf(char);
   }
 
   return details;
@@ -60,7 +60,7 @@ function encodeFixed(input, length = Math.ceil((input.length * 8) / BITS_PER_CHA
       bits += 8;
     }
     bits -= BITS_PER_CHAR;
-    out += LOCATION_ALPHABET[(value >>> bits) & 63];
+    out += ROUTING_ALPHABET[(value >>> bits) & 63];
   }
   return out;
 }
@@ -74,7 +74,7 @@ function decodeFixed(encoded) {
   const out = new Uint8Array(Math.ceil((encoded.length * BITS_PER_CHAR) / 8));
   let offset = 0;
   for (const char of encoded) {
-    const idx = LOCATION_ALPHABET.indexOf(char);
+    const idx = ROUTING_ALPHABET.indexOf(char);
     if (idx < 0) {
       throw new Error(`invalid character '${char}' in input`);
     }
@@ -160,7 +160,7 @@ function zoneKeyID(collection, location) {
 
 export {
   ROOT,
-  LOCATION_ALPHABET,
+  ROUTING_ALPHABET,
   encodeFixed,
   decodeFixed,
   charsToNumbers,

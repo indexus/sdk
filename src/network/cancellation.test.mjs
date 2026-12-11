@@ -3,9 +3,8 @@ import assert from "node:assert/strict";
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
 import { Zone } from "../tree/zone.js";
-import { BlockPool } from "./blockPool.js";
-import { Throttler } from "./throttler.js";
-import { RecordReader } from "./recordReader.js";
+import { BlockBatch } from "./batch.js";
+import { Inventory } from "./inventory.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -32,10 +31,8 @@ async function network() {
       });
     },
   };
-  const net = new Network("http", withBlocks(api), ["127.0.0.1|21000"], 1, 100, {
-    meshDiscovery: false,
-    navigation: "ingress",
-  });
+  const net = new Network({ api: withBlocks(api), hosts: ["127.0.0.1|21000"], concurrency: 1, discovery: false,
+    mode: "routed" });
   await net.whenReady();
   return { net, calls };
 }
@@ -64,15 +61,15 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   await turn();
   assert.equal(calls[1].signal.aborted, true);
   assert.equal(net.listPeers().length, 1);
-  assert.equal(net._throttler.activeCount, 0);
-  assert.equal(net._inflight.size, 0);
+  assert.equal(net.scheduler.status().active, 0);
+  assert.equal(net.reads.inflight.size, 0);
   const retry = net.readZones(collection, ["b"]);
   await turn();
   calls[2].resolve();
   assert.equal((await retry).get("b").length, 1);
 });
 
-test("canceling a queued wire read releases it without calling the peer", async () => {
+test("canceling a queued read releases it without calling the peer", async () => {
   const { net, calls } = await network(),
     a = new AbortController(),
     b = new AbortController();
@@ -82,16 +79,16 @@ test("canceling a queued wire read releases it without calling the peer", async 
   const queued = net.readZones(collection, ["b"], { signal: b.signal });
   const queuedRejected = assert.rejects(queued, { code: "ERR_CANCELED" });
   await turn();
-  assert.equal(net._throttler.queue.length, 1);
+  assert.equal(net.scheduler.status().queued, 1);
   b.abort();
   await queuedRejected;
   await turn();
-  assert.equal(net._throttler.queue.length, 0);
+  assert.equal(net.scheduler.status().queued, 0);
   assert.equal(calls.length, 1);
   a.abort();
   await firstRejected;
   await turn();
-  assert.equal(net._throttler.taskMap.size, 0);
+  assert.deepEqual(net.scheduler.status(), { active: 0, queued: 0 });
 });
 
 test("read deadline includes the queue and aborts the transport", async () => {
@@ -103,10 +100,10 @@ test("read deadline includes the queue and aborts the transport", async () => {
   assert.equal(net.listPeers().length, 1);
 });
 
-test("coalesced wire chunks survive one waiter cancel, then abort when every waiter leaves", async () => {
+test("a batched request survives one reader's cancel, then aborts when every reader leaves", async () => {
   let wireSignal;
-  const pool = new BlockPool({
-    fetchChunk: (_c, _loc, _r, signal) =>
+  const batch = new BlockBatch({
+    request: (_c, _zones, _fresh, signal) =>
       new Promise((_resolve, reject) => {
         wireSignal = signal;
         signal.addEventListener("abort", () => reject(cancelError()), { once: true });
@@ -114,8 +111,8 @@ test("coalesced wire chunks survive one waiter cancel, then abort when every wai
   });
   const a = new AbortController(),
     b = new AbortController();
-  const first = pool.submit("c", ["a"], false, a.signal);
-  const second = pool.submit("c", ["b"], false, b.signal);
+  const first = batch.submit("c", ["a"], false, a.signal);
+  const second = batch.submit("c", ["b"], false, b.signal);
   const rejects = [
     assert.rejects(first, { code: "ERR_CANCELED" }),
     assert.rejects(second, { code: "ERR_CANCELED" }),
@@ -130,7 +127,7 @@ test("coalesced wire chunks survive one waiter cancel, then abort when every wai
 
 test("record consumers share cancellation ownership and never cache an aborted result", async () => {
   let signal, finish;
-  const reader = new RecordReader(async (_c, _p, options) => {
+  const reader = new Inventory(async (_c, _p, options) => {
     signal = options.signal;
     return new Promise((resolve) => {
       finish = resolve;
@@ -155,38 +152,14 @@ test("record consumers share cancellation ownership and never cache an aborted r
   assert.equal(reader.peek("demo", "a"), null);
 });
 
-test("clearing queued tasks rejects their callers instead of leaving unresolved promises", async () => {
-  const pool = new Throttler(1);
-  let finish;
-  const first = pool.enqueue(
-    "first",
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const second = pool.enqueue("second", () => assert.fail("cleared work executed"));
-  const rejected = assert.rejects(second, { code: "ERR_CANCELED" });
-  pool.clearQueue();
-  await rejected;
-  finish();
-  await first;
-  assert.deepEqual(pool.getStatus(), { active: 0, queued: 0 });
-  assert.equal(pool.taskMap.size, 0);
-});
-
-test("canceling a refresh preserves the previous cached zone", async () => {
+test("canceling a fresh read preserves the previous cached zone", async () => {
   const { net, calls } = await network();
   const warm = net.readZones(collection, ["a"]);
   await turn();
   calls[0].resolve();
   await warm;
   const controller = new AbortController();
-  const refresh = net.readZones(collection, ["a"], {
-    refresh: true,
-    force: true,
-    signal: controller.signal,
-  });
+  const refresh = net.readZones(collection, ["a"], { mode: "fresh", maxAge: 0, signal: controller.signal });
   const rejected = assert.rejects(refresh, { code: "ERR_CANCELED" });
   await turn();
   controller.abort();
@@ -197,15 +170,15 @@ test("canceling a refresh preserves the previous cached zone", async () => {
   assert.equal(calls.length, 2, "warm result remains usable without another request");
 });
 
-test("a coalesced read canceled before flushing never calls the transport", async () => {
+test("a batched read canceled before its flush never calls the transport", async () => {
   let calls = 0;
   const controller = new AbortController();
-  const pool = new BlockPool({
-    fetchChunk: async () => {
+  const batch = new BlockBatch({
+    request: async () => {
       calls++;
     },
   });
-  const pending = pool.submit("c", ["a"], false, controller.signal);
+  const pending = batch.submit("c", ["a"], false, controller.signal);
   const rejected = assert.rejects(pending, { code: "ERR_CANCELED" });
   controller.abort();
   await rejected;

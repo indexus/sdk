@@ -1,4 +1,99 @@
+// The concurrency of the network, three mechanisms that do different things:
+// Scheduler, a bound on the peer calls in flight; SharedRead, one operation
+// several callers wait on; mapBounded, one caller's bounded fan-out. The
+// batching of block reads (reads.js) merges callers into fewer calls and
+// runs them here.
+
 import { checkRead, canceledRead } from "../api/transport.js";
+
+const now = () => globalThis.performance?.now?.() ?? Date.now();
+
+/**
+ * At most `limit` peer calls at once, the others queued in arrival order. A
+ * queued call whose signal aborts leaves the queue. Every call is reported to
+ * `observe` when it starts and when it ends, for the activity of the session
+ * and its read stats.
+ */
+export class Scheduler {
+  /**
+   * @param {number} limit
+   * @param {(phase: "start" | "end", peer: object | null, event: object) => void} [observe]
+   */
+  constructor(limit, observe = () => {}) {
+    this.limit = Math.max(1, Math.floor(Number(limit) || 1));
+    this.observe = observe;
+    this.active = 0;
+    this.queue = [];
+  }
+
+  /**
+   * @template T
+   * @param {import("../wire/peers.js").Peer | null} peer
+   * @param {string} method the route's SDK name (readBlocks, readRecords...)
+   * @param {() => Promise<T>} call
+   * @param {object} [event] what the call reads: collection, zones, mode
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<T>}
+   */
+  run(peer, method, call, event = {}, signal) {
+    try {
+      checkRead(signal);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    return new Promise((resolve, reject) => {
+      const entry = () => {
+        signal?.removeEventListener("abort", leave);
+        this.active++;
+        this._observed(peer, method, call, event)
+          .then(resolve, reject)
+          .finally(() => {
+            this.active--;
+            this.queue.shift()?.();
+          });
+      };
+      const leave = () => {
+        const index = this.queue.indexOf(entry);
+        if (index < 0) return;
+        this.queue.splice(index, 1);
+        reject(canceledRead(signal));
+      };
+      if (this.active < this.limit) return entry();
+      this.queue.push(entry);
+      signal?.addEventListener("abort", leave, { once: true });
+    });
+  }
+
+  async _observed(peer, method, call, event) {
+    const started = now();
+    this.observe("start", peer, { method, ...event });
+    try {
+      const result = await call();
+      // A bootstrap host is only a peer once it answered.
+      const answered = peer ?? (typeof result?.hash === "function" ? result : null);
+      this.observe("end", answered, {
+        method,
+        ok: true,
+        ms: now() - started,
+        redirects: Array.isArray(result?.redirects) ? result.redirects.length : undefined,
+        bytes: result?.bytes,
+        wireBytes: result?.wireBytes,
+        rows: result?.rows,
+        ...event,
+      });
+      return result;
+    } catch (error) {
+      this.observe("end", peer, { method, ok: false, ms: now() - started, ...event });
+      throw error;
+    }
+  }
+
+  /** @returns {{ active: number, queued: number }} */
+  status() {
+    return { active: this.active, queued: this.queue.length };
+  }
+}
+
 // One operation, independent consumers. Aborting a consumer only closes the
 // transport when no remaining consumer needs it. The deadline includes queueing.
 export class SharedRead {

@@ -28,16 +28,18 @@ export function ingestChildren(parentSet, elements, addSet) {
 /** The children of one element: its records when few enough, else its zones. */
 export async function expand(set, addSet) {
   checkRead(this.options?.signal);
-  if (set._terminal === false && typeof this.network.loadRecords !== "function") {
+  if (set._terminal === false && typeof this.network.readRecords !== "function") {
     throw new Error("A projected cell cannot be returned as a final record");
   }
   if (
-    typeof this.network.loadRecords === "function" &&
+    typeof this.network.readRecords === "function" &&
     set._terminal !== true &&
     set.count() > 0 &&
     set.count() <= 1000
   ) {
-    const records = await this.network.loadRecords(set.collection(), set.hash(), 1000, {
+    const records = await this.network.readRecords(set.collection(), set.hash(), {
+      limit: 1000,
+      cache: true,
       signal: this.options?.signal,
     });
     checkRead(this.options?.signal);
@@ -54,7 +56,9 @@ export async function expand(set, addSet) {
     signal: this.options?.signal,
   });
   checkRead(this.options?.signal);
-  const elements = zones.get(set.hash()) ?? [];
+  const elements = zones.get(set.hash());
+  // An unresolved zone is unknown, never empty.
+  if (!elements) throw new Error(`Zone ${set.collection()}/${set.hash()} unresolved`);
   ingestChildren.call(this, set, elements, addSet);
 }
 

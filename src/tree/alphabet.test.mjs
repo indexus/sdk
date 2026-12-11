@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
-  LOCATION_ALPHABET,
+  ROUTING_ALPHABET,
   ROOT,
   decodeFixed,
   isDirectChild,
@@ -41,7 +41,7 @@ describe("isDirectChild", () => {
   // hides every zone named after it — on the Go side that lost every item
   // stored under `_`, present in the collection and counted by nobody.
   it("treats every character of the alphabet as an ordinary location", () => {
-    for (const character of LOCATION_ALPHABET) {
+    for (const character of ROUTING_ALPHABET) {
       assert.equal(
         isDirectChild(ROOT, character),
         true,
@@ -117,9 +117,9 @@ it("the alphabet does not require a global Buffer in browsers", async () => {
 });
 
 it("fixed-width Indexus names preserve every partial-byte prefix and zero padding", async () => {
-  const { encodeFixed, LOCATION_ALPHABET } = await import("./alphabet.js");
+  const { encodeFixed, ROUTING_ALPHABET } = await import("./alphabet.js");
   for (let length = 1; length <= 64; length++) {
-    const name = Array.from({ length }, (_, i) => LOCATION_ALPHABET[(i * 17 + length) % 64]).join(
+    const name = Array.from({ length }, (_, i) => ROUTING_ALPHABET[(i * 17 + length) % 64]).join(
       "",
     );
     assert.equal(encodeFixed(decodeFixed(name), length), name);

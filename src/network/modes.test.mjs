@@ -1,5 +1,6 @@
 /**
- * Both navigations over one `/blocks` engine.
+ * The read modes of the core (read-modes.md) over one `/blocks` engine: a
+ * session reads routed or local, and any read can ask for fresh.
  */
 
 import test from "node:test";
@@ -16,11 +17,10 @@ const HOST = "127.0.0.1|21000";
 /** 16-char collection so zoneKeyID matches peer id width. */
 const COLLECTION = "demoCollection00";
 
-function stubApi({ childrenByLocation = {}, redirectsByPeer = {}, deepFlags = [] } = {}) {
+function stubApi({ childrenByLocation = {}, redirectsByPeer = {} } = {}) {
   const requests = [];
   return {
     requests,
-    deepFlags,
     async ping(_protocol, ip, port) {
       return new Peer(NODE_A, [ip], Number(port), ip);
     },
@@ -28,13 +28,9 @@ function stubApi({ childrenByLocation = {}, redirectsByPeer = {}, deepFlags = []
       requests.push({
         peer: peer.hash(),
         locations: [...locations],
-        deep: options.deep === true,
         mode: options.mode,
-        refresh: options.refresh === true,
-        via: options.via || "",
         routingKey: options.routingKey instanceof Uint8Array,
       });
-      deepFlags.push(options.deep === true);
 
       const elements = [];
       const redirects = [];
@@ -53,25 +49,22 @@ function stubApi({ childrenByLocation = {}, redirectsByPeer = {}, deepFlags = []
   };
 }
 
-async function connected(api, readOptions = {}) {
-  const net = new Network("http", withBlocks(api), [HOST], 4, 100, readOptions);
+async function connected(api, options = {}) {
+  const net = new Network({ api: withBlocks(api), hosts: [HOST], concurrency: 4, ...options });
   await net.whenReady();
   return net;
 }
 
-test("the default navigation is ingress, deep, with the routing key", async () => {
+test("the default mode is routed, through the ingress, with the routing key", async () => {
   const api = stubApi({ childrenByLocation: { aa: ["aaX"] } });
   const net = await connected(api);
-  assert.deepEqual(net.readOptions(), {
-    navigation: "ingress",
-  });
+  assert.equal(net.mode, "routed");
   await net.readZones(COLLECTION, ["aa"]);
-  assert.equal(api.requests[0].deep, true);
   assert.equal(api.requests[0].mode, undefined);
   assert.equal(api.requests[0].routingKey, true);
 });
 
-test("navigation=direct reads mode=local and follows redirects", async () => {
+test("a local session reads mode=local and follows redirects", async () => {
   const api = stubApi({
     childrenByLocation: {
       [`${NODE_B}:aa`]: ["aaX"],
@@ -82,37 +75,45 @@ test("navigation=direct reads mode=local and follows redirects", async () => {
       },
     },
   });
-  const net = await connected(api, { navigation: "direct" });
+  const net = await connected(api, { mode: "local" });
   // Seed the owner so redirect insert is not the only path.
-  net._table.insert(
-    new Peer(NODE_B, ["10.0.0.2"], 21002, "10.0.0.2").id(),
-    new Peer(NODE_B, ["10.0.0.2"], 21002, "10.0.0.2"),
-  );
+  net.peers.insert(new Peer(NODE_B, ["10.0.0.2"], 21002, "10.0.0.2"));
 
   const map = await net.readZones(COLLECTION, ["aa"]);
   assert.deepEqual(
     map.get("aa").map((c) => c.hash()),
     ["aaX"],
   );
-  assert.ok(api.deepFlags.every((d) => d === false));
   assert.ok(api.requests.every((r) => r.mode === "local"));
   assert.ok(api.requests.some((r) => r.peer === NODE_B));
 });
 
-test("refreshing a direct read bypasses the client cache without a server refresh", async () => {
+test("a fresh read of a local session asks the owner again with mode=local", async () => {
   const api = stubApi({ childrenByLocation: { aa: ["aaX"] } });
-  const net = await connected(api, { navigation: "direct" });
+  const net = await connected(api, { mode: "local" });
   await net.readZones(COLLECTION, ["aa"]);
-  await net.readZones(COLLECTION, ["aa"], { refresh: true, force: true });
+  await net.readZones(COLLECTION, ["aa"], { mode: "fresh", maxAge: 0 });
   assert.equal(api.requests.length, 2);
-  assert.ok(api.requests.every((request) =>
-    !request.deep && !request.refresh && request.mode === "local"));
+  assert.ok(api.requests.every((request) => request.mode === "local"));
+});
+
+test("a per-read mode: local on a routed session, fresh sent as such", async () => {
+  const api = stubApi({ childrenByLocation: { aa: ["aaX"] } });
+  const net = await connected(api);
+  await net.readZones(COLLECTION, ["aa"], { mode: "local" });
+  await net.readZones(COLLECTION, ["aa"], { mode: "fresh", maxAge: 0 });
+  assert.deepEqual(
+    api.requests.map((r) => r.mode),
+    ["local", "fresh"],
+  );
+  await assert.rejects(net.readZones(COLLECTION, ["aa"], { mode: "deep" }), /mode/);
 });
 
 test("local record reads follow the owner a 409 names and remember it", async () => {
   const api = stubApi();
   const calls = [];
-  api.readLocalRecords = async (_protocol, peer, _collection, location) => {
+  api.readRecords = async (_protocol, peer, _collection, location, options) => {
+    assert.equal(options.mode, "local");
     calls.push(peer.hash());
     if (peer.hash() === NODE_A) {
       const owner = { name: NODE_B, ip: "10.0.0.2", port: 21002 };
@@ -120,8 +121,8 @@ test("local record reads follow the owner a 409 names and remember it", async ()
     }
     return [{ location, id: "one", metrics: [] }];
   };
-  const net = await connected(api, { navigation: "direct" });
-  assert.equal((await net.readLocalRecords(COLLECTION, "aa"))[0].id, "one");
-  assert.equal((await net.readLocalRecords(COLLECTION, "aa"))[0].id, "one");
+  const net = await connected(api, { mode: "local" });
+  assert.equal((await net.readRecords(COLLECTION, "aa", { mode: "local" }))[0].id, "one");
+  assert.equal((await net.readRecords(COLLECTION, "aa", { mode: "local" }))[0].id, "one");
   assert.deepEqual(calls, [NODE_A, NODE_B, NODE_B]);
 });
