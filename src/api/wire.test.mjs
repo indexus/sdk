@@ -15,7 +15,7 @@ test("Go and SDK agree on peer budgets", () => {
     contentBytes: wire.MAX_CONTENT_BYTES,
     contentLocationLength: wire.CONTENT_LOCATION_LENGTH,
   });
-  assert.equal(fixture.sets.precision, wire.SETS_PRECISION);
+  assert.equal(fixture.blocks.precision, wire.BLOCK_PRECISION);
   // Published SDK tests remain standalone; monorepo checks additionally compare fixture bytes.
   const sibling = new URL("../../../core/internal/wire/testdata/peer-wire.json", import.meta.url);
   if (existsSync(sibling)) assert.deepEqual(readFileSync(path), readFileSync(sibling));

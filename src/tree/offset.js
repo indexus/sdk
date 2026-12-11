@@ -14,7 +14,7 @@ class Offset {
    * Retrieves the offset value at the specified level.
    *
    * The details repeat cyclically: a collection's offset is as long as its
-   * name, and a location may be deeper than that (SETS_PRECISION is 32).
+   * name, and a location may be deeper than that (BLOCK_PRECISION is 32).
    * Repeating keeps every level shifted by a defined value; an empty offset
    * shifts nothing.
    * @param {number} l - The level to retrieve.

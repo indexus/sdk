@@ -6,7 +6,6 @@
 import http from "node:http";
 import { once } from "node:events";
 import { MessageChannel } from "node:worker_threads";
-import { readFileSync } from "node:fs";
 
 import { readBlocks as wireReadBlocks } from "../../api/blocks.js";
 import { Peer } from "../../wire/peers.js";
@@ -34,9 +33,8 @@ export const POSITION = {
   lngOffset: 180,
 };
 
-const v1Wire = JSON.parse(
-  readFileSync(new URL("../../api/testdata/peer-wire.json", import.meta.url)),
-);
+// What a node of the former protocol answered: bytes that are not IXB2.
+const v1Answer = Buffer.from("IXS1\x01\x00\x00\x00", "latin1");
 
 /** The same dimensions under another collection name: other keys for the same cells. */
 export function definitionOf(name) {
@@ -101,7 +99,7 @@ export async function startNode(points, { itemThreshold = 8 } = {}) {
     if (closed) return;
     if (node.v1) {
       res.writeHead(200, { "content-type": "application/octet-stream" });
-      res.end(Buffer.from(v1Wire.envelopeHex, "hex"));
+      res.end(v1Answer);
       return;
     }
     const sections = locations.flatMap((location) =>

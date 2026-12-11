@@ -1,5 +1,5 @@
 // Space addresses: one alphabet with the router, and an offset defined at
-// every level a location can reach (SETS_PRECISION = 32).
+// every level a location can reach (BLOCK_PRECISION = 32).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 

@@ -7,30 +7,9 @@
     "contentBytes": 67108864,
     "contentLocationLength": 16
   },
-  "sets": {
-    "precision": 32,
-    "propertyCount": 4,
-    "metricScale": 1000000
+  "blocks": {
+    "precision": 32
   },
-  "entry": {
-    "location": "a",
-    "count": 3,
-    "metrics": [
-      0,
-      0,
-      12,
-      2.5,
-      0
-    ]
-  },
-  "redirect": {
-    "location": "a",
-    "name": "peer-A",
-    "ip": "127.0.0.1",
-    "port": 21000
-  },
-  "bodyHex": "00000000010204160061c0c0989680",
-  "envelopeHex": "49585331000000010001610006706565722d4100093132372e302e302e31520800000000010204160061c0c0989680",
   "peers": [
     {
       "name": "0000000000000000",
