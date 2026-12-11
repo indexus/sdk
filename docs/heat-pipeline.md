@@ -32,7 +32,7 @@ cells one character below it, more below that.
 ## Realms
 
 ```
-worker (heat.worker.js)                    main thread
+worker (map/heat/worker.js)               main thread
 -----------------------                    -----------
 network: /blocks                           store: ArrayBuffers as they arrived
 decodeBlocks (headers only)                  (CPU copy, budget, LRU, pins)
@@ -50,8 +50,8 @@ kernels are on the main thread. Transferred buffers leave the worker, so the
 byte store is on the main thread too; the worker keeps only per-zone
 summaries.
 
-Files: the worker is `heat/worker.js` (run by `map/workers/heat.worker.js`);
-on the main thread, `map/heat/pipeline.js` takes its messages and times the
+Files: everything lives in `map/heat/`. The worker is `worker.js` (the
+export `js-indexus-sdk/map/heat-worker`); on the main thread, `map/heat/pipeline.js` takes its messages and times the
 fades, and `gpu/plans.js` holds the arena, the packs and the combine.
 
 ## (a) Messages worker ↔ main

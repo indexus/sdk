@@ -3,11 +3,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { ROOT } from "../tree/index.js";
-import { suffixAt } from "../wire/block.js";
-import { CHARS, childLocation, zoneDepth } from "../walk/zones.js";
-import { coverZones, blockSums } from "../walk/index.js";
-import { makeSpace, randomPoints, drill } from "../walk/walk.testkit.mjs";
+import { ROOT } from "../../tree/index.js";
+import { suffixAt } from "../../wire/block.js";
+import { CHARS, childLocation, zoneDepth } from "../../walk/zones.js";
+import { coverZones, blockSums } from "../../walk/index.js";
+import { makeSpace, randomPoints, drill } from "../../walk/walk.testkit.mjs";
 
 function referenceSums(space, zonesBlocks, bounds, maxZones) {
   const view = bounds.map(({ dimension, segment }) =>

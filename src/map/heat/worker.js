@@ -1,9 +1,11 @@
-// Heat worker core (docs/heat-pipeline.md). It reads zones as IXB2 blocks,
+// The heat worker (docs/heat-pipeline.md), `js-indexus-sdk/map/heat-worker`.
+// It reads zones as IXB2 blocks,
 // keeps one summary per zone (walk/zones.js), walks the viewport and sends the
 // main thread the blocks (BLOCKS, their buffers transferred) and the plan that
 // draws them (PLAN). The bytes, the GPU pack and the fade timing live on the
-// main thread (map/heat/pipeline.js); the worker keeps summaries only. The
-// dedicated worker that runs it is map/workers/heat.worker.js.
+// main thread (map/heat/pipeline.js); the worker keeps summaries only. Loaded
+// as a dedicated worker, it answers the main thread; imported elsewhere
+// (tests), it only exports createHeatWorker.
 //
 // Messages: the SET_* options (options.js), MOVE, SEARCH, STATS, RECONCILE and
 // the others of docs/heat-pipeline.md, plus BLOCKS, PLAN, DROP and
@@ -13,11 +15,11 @@
 // by handle) and reuses one only after the main thread said it no longer
 // holds it (STORE_EVICTED, which also answers DROP), so a handle never names
 // two blocks at once on the two sides.
-import { Network } from "../network/index.js";
-import { isCanceled } from "../api/transport.js";
-import { ROOT, parent } from "../tree/index.js";
-import { buildCollectionAndSpace } from "../tree/collection.js";
-import { sectionsOf } from "../store/index.js";
+import { Network } from "../../network/index.js";
+import { isCanceled } from "../../api/transport.js";
+import { ROOT, parent } from "../../tree/index.js";
+import { buildCollectionAndSpace } from "../../tree/collection.js";
+import { sectionsOf } from "../../store/index.js";
 import {
   createZoneIndex,
   walkViewport,
@@ -26,14 +28,16 @@ import {
   coverZones,
   blockSums,
   ENTRY_WORDS,
-} from "../walk/index.js";
-import { CHARS, childLocation, zoneDepth } from "../walk/zones.js";
-import { setDebug, setDebugSink, debugLog } from "../network/debug.js";
+} from "../../walk/index.js";
+import { CHARS, childLocation, zoneDepth } from "../../walk/zones.js";
+import { setDebug, setDebugSink, debugLog } from "../../network/debug.js";
 import { viewWindow, nextDisplayZoom } from "./view.js";
 import { OPTION_MESSAGES, WALK_DEFAULTS, readOptions } from "./options.js";
 import { createPointOverlay } from "./points.js";
 import { createNearbySearch } from "./search.js";
 import { watchNetwork } from "./telemetry.js";
+
+const loadPolygon = async () => (await import("./polygonWasm.js")).createPolygonWasm();
 
 /** A zone that could not be read is asked again after this. */
 const RETRY_MS = 2000;
@@ -63,10 +67,13 @@ function sameSummary(a, b) {
  * @param {(message: object, transfer?: Transferable[]) => void} env.post
  * @param {object} [env.api] transport (tests pass one that names peers without a ping)
  * @param {() => number} [env.now]
- * @param {() => Promise<{loadGeojson, isCovered}>} [env.polygon]
+ * @param {() => Promise<{loadGeojson, isCovered}>} [env.polygon] the polygon
+ *   covering, by default the WASM one (polygonWasm.js), loaded on the first
+ *   LOAD_POLYGON
  */
 export function createHeatWorker(env) {
-  const { post, api, now = () => performance.now(), polygon: loadPolygonWasm } = env;
+  const { post, api, now = () => performance.now() } = env;
+  const loadPolygonWasm = env.polygon ?? loadPolygon;
   let network = null;
   let space = null;
   let index = null;
@@ -638,7 +645,6 @@ export function createHeatWorker(env) {
 
   async function loadPolygon(geojson) {
     if (!polygon) {
-      if (!loadPolygonWasm) throw new Error("heat worker: no polygon loader");
       polygon = await loadPolygonWasm();
     }
     if (!polygon.loadGeojson(geojson)) {
@@ -808,4 +814,11 @@ export function createHeatWorker(env) {
       return { index, live, inflight, empty, retryAt, sent, transition, snapshot, refreshing };
     },
   };
+}
+
+const dedicated = typeof self !== "undefined" && typeof self.postMessage === "function";
+if (dedicated && typeof window === "undefined") {
+  const post = (message, transfer) => self.postMessage(message, transfer ?? []);
+  const worker = createHeatWorker({ post });
+  self.onmessage = (event) => worker.handle(event.data);
 }

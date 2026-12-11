@@ -15,7 +15,7 @@ import { encodeBlocks } from "../../store/testkit.mjs";
 import { COLLECTION, makeSpace, serve } from "../../walk/walk.testkit.mjs";
 import { fakeDevice } from "../../gpu/device.testkit.mjs";
 import { emulateStage } from "../../gpu/combine.testkit.mjs";
-import { createHeatWorker } from "../workers/heat.worker.js";
+import { createHeatWorker } from "./worker.js";
 import { createHeatmapPipeline } from "./pipeline.js";
 import { compose } from "./compose.js";
 

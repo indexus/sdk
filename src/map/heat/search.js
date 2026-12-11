@@ -1,6 +1,6 @@
 // Nearby search (Nearby) of the heat worker, on the network the heatmap reads
 // through (SEARCH → SEARCH_RESULT).
-import { Nearby } from "../walk/nearby/index.js";
+import { Nearby } from "../../walk/nearby/index.js";
 
 /** SEARCH runs on the nearby surface only, never beside a drill or another search. */
 export function shouldAcceptSearch({ surface, drillInFlight, searchInFlight }) {

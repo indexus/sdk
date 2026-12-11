@@ -1,6 +1,6 @@
 // Polygon-coverage WASM bridge.
 //
-// Loads the compiled module (map/wasm/polygonCovering.wasm, an Emscripten
+// Loads the compiled module (map/heat/polygonCovering.wasm, an Emscripten
 // build without its JS glue) so the worker can ask "is this cell bounding box
 // fully inside the loaded polygon?" synchronously. The walk uses this to stop
 // its descent at fully covered nodes.
@@ -12,7 +12,7 @@
 //      from the main thread). Until then `isCovered()` returns false,
 //      which is safe (the walk just doesn't stop early).
 
-const WASM_URL = new URL("../../wasm/polygonCovering.wasm", import.meta.url);
+const WASM_URL = new URL("./polygonCovering.wasm", import.meta.url);
 
 /**
  * The module's imports (minified by Emscripten): memcpy, a heap that cannot

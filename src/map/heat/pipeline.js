@@ -1,7 +1,7 @@
 // Heat pipeline, main-thread side (docs/heat-pipeline.md): the store of
 // every block (CPU copy, one budget), the plan on the GPU (gpu/plans.js:
 // arena, pack, pair, combine) and the controller AverageGridLayerWebGPU reads
-// every frame. The worker (map/workers/heat.worker.js) reads and walks; this
+// every frame. The worker (map/heat/worker.js) reads and walks; this
 // side keeps the bytes, hands each PLAN to the GPU and times the fades.
 //
 // Collection rules come from the app: `heat` (gpu/pack.js normalizeHeat) and
@@ -13,7 +13,7 @@ import { getGPUContext } from "../../gpu/device.js";
 import { compileExpression } from "../../gpu/combine.js";
 import { createPlanPacker } from "../../gpu/plans.js";
 import { buildCollectionAndSpace } from "../../tree/collection.js";
-import { OpacityTransition } from "../lib/opacityTransition.js";
+import { OpacityTransition } from "./opacityTransition.js";
 import {
   COLLECTION_DEFAULTS,
   CELL_POSITION_MODE_METRICS,
@@ -21,7 +21,7 @@ import {
   LAT_OFFSET,
   LNG_OFFSET,
   normalizeCellPositionConfig,
-} from "../lib/heatmapConfig.js";
+} from "./config.js";
 
 /** Snapshot cross-fade. */
 const TRANSITION_DURATION_MS = 400;
@@ -70,7 +70,7 @@ function emptyStats(summary) {
 
 /**
  * @param {object} options
- * @param {Worker|MessagePort} options.worker a heat.worker.js (or what speaks its messages)
+ * @param {Worker|MessagePort} options.worker a map/heat/worker.js (or what speaks its messages)
  * @param {{name: string, dimensions: object[]}} options.collection definition, as INIT's
  * @param {GPUDevice} [options.device] the renderer's; default: the shared one (gpu/device.js)
  * @param {Array<{num, den, minDen?, transform?, shift?}>} options.heat heat rules (decision 7)
@@ -80,7 +80,7 @@ function emptyStats(summary) {
  * @param {(totalCount: number, metricSums: number[]) => any} [options.summarize] → stats.summary
  * @param {object} [options.position] pack position; default from `cellPosition`
  * @param {object} [options.cellPosition] `{mode, metricLatIndex, metricLngIndex}`
- *   (map/lib/heatmapConfig.js normalizeCellPositionConfig); default: the cell's centre
+ *   (map/heat/config.js normalizeCellPositionConfig); default: the cell's centre
  * @param {number} [options.normalizer] the value at the top of the palette (default 1)
  * @param {number} [options.budgetBytes] store budget (CPU copy of the blocks)
  * @param {() => void} [options.onUnsupported] no WebGPU device could be had

@@ -20,7 +20,6 @@ const LAYERS = [
   "asset",
   "walk",
   "query",
-  "heat",
   "gpu",
   "map",
   "react",

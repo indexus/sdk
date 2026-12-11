@@ -1,5 +1,5 @@
 // Options of the heat worker: INIT's payload and the SET_* messages, with
-// their defaults and bounds. map/lib/heatmapConfig.js COLLECTION_DEFAULTS
+// their defaults and bounds. map/heat/config.js COLLECTION_DEFAULTS
 // carries these defaults under the same names.
 
 export const WALK_DEFAULTS = {

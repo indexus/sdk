@@ -18,16 +18,15 @@ The SDK is the client half of the same layers, top to bottom
 | Layer | Directory | Role |
 | --- | --- | --- |
 | tree | `src/tree` | Addresses: `Space`, locations, zone keys, sums (`sum*`) |
-| wire | `src/wire` | The formats: IXB2 blocks, IXRB records, IXN1 peers |
+| wire | `src/wire` | The formats: IXB2 blocks, IXRB records, IXN1 peers, IXC1 descriptions, fingerprints |
 | api | `src/api` | One function per route of a peer, one `fetch` path |
 | store | `src/store` | Blocks as they arrived, with a byte budget |
 | network | `src/network` | `Network`: peers, the zone cache, reads by mode, records, writes |
 | asset | `src/asset` | Verified content assets |
 | walk | `src/walk` | One descent of the tree: for a view, or `Nearby` for a point |
 | query | `src/query` | Facets, histograms, BM25, vector search over what was read |
-| heat | `src/heat` | The heat worker: reads, handles, plans |
 | gpu | `src/gpu` | One WebGPU device per realm: arena, pack, field, combine, raster, frame |
-| map | `src/map`, `src/react` | The heat pipeline on a MapLibre map, `compose`, the React hook |
+| map | `src/map`, `src/react` | The heat pipeline (`src/map/heat`: its worker, its main-thread side, `compose`) on a MapLibre map, the React hook |
 
 The node is [core](https://github.com/indexus/core);
 the apps that use the SDK are in
@@ -264,7 +263,7 @@ contained no live records there.
 | --- | --- |
 | `src/index.js` | Main entry: tree, wire, `API`, `Network`, `GatewaySession`, `ContentAssets`, `Nearby`, the query algorithms |
 | `src/map/index.js` | `js-indexus-sdk/map`: `createHeatmapPipeline`, `compose`, `AverageGridLayerWebGPU`, colour scales |
-| `src/map/workers/heat.worker.js` | `js-indexus-sdk/map/heat-worker`: the dedicated worker of one heat pipeline (core: `src/heat`) |
+| `src/map/heat/worker.js` | `js-indexus-sdk/map/heat-worker`: the dedicated worker of one heat pipeline |
 | `src/gpu/index.js` | `js-indexus-sdk/gpu`: device, kernels, frame |
 | `src/store/index.js` | `js-indexus-sdk/store`: the block store |
 | `src/react/index.js` | `js-indexus-sdk/react`: `useHeatmap`, the heat pipeline as a hook |

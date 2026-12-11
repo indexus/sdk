@@ -1,10 +1,10 @@
 // Point overlay of the heat worker: when the view holds at most `maxPoints`
 // records, those records (network.readRecords with cache, never the lossy /blocks
 // rows) are drawn as points instead of the heatmap.
-import { ROOT } from "../tree/index.js";
-import { CHARS, childLocation } from "../walk/zones.js";
+import { ROOT } from "../../tree/index.js";
+import { CHARS, childLocation } from "../../walk/zones.js";
 import { terminalPoints } from "./terminalPoints.js";
-import { isCanceled } from "../api/transport.js";
+import { isCanceled } from "../../api/transport.js";
 
 const MAX_READS = 4;
 const RETRY_MS = 2000;

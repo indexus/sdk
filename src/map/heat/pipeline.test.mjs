@@ -448,10 +448,9 @@ test("a v1 node: its answer is a read error, nothing is drawn", async () => {
 test("the v2 path imports no DVF rule", async () => {
   const { readFileSync } = await import("node:fs");
   for (const file of [
-    "../../heat/worker.js",
-    "../workers/heat.worker.js",
+    "./worker.js",
     "./pipeline.js",
-    "../lib/heatmapConfig.js",
+    "./config.js",
   ]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /presets\/dvf|dvf/i, file);

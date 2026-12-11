@@ -15,9 +15,8 @@ A layer imports only the layers above it in this list.
 | 6 | asset   | `src/asset/`   | Which content asset, and is it the one described? |
 | 7 | walk    | `src/walk/`    | In which order do we descend the tree for a view or a point? |
 | 8 | query   | `src/query/`   | What do the records and blocks read answer? |
-| 9 | heat    | `src/heat/`    | What does the heat worker read, keep and plan? |
-| 10 | gpu    | `src/gpu/`     | How do we compute and draw on the GPU? |
-| 11 | edges  | `src/map/`, `src/react/`, `src/index.js` | Who uses it? |
+| 9 | gpu    | `src/gpu/`     | How do we compute and draw on the GPU? |
+| 10 | edges  | `src/map/`, `src/react/`, `src/index.js` | Who uses it? (`src/map/heat/`: the heat pipeline, worker and main thread) |
 
 `src/layers.test.mjs` checks the order on every `npm test`: a source file
 imports its own layer and the layers before it, by relative paths, and
@@ -208,14 +207,7 @@ unknown: the walk does not ingest it as empty.
 Algorithms over the records and blocks a caller read: facets, histograms,
 BM25, exact and IVF vector search, presence masks, `selectRecords`. No I/O.
 
-## 9. heat
-
-The heat worker's core (`src/heat/worker.js`): reads, handles, plans,
-reconcile, points and the nearby search; it builds its `Network` and a
-`Nearby`. `map/workers/heat.worker.js` only runs it in a dedicated worker,
-with the polygon covering of `map/wasm`.
-
-## 10. gpu
+## 9. gpu
 
 ```js
 // src/gpu/cells.js
@@ -255,6 +247,15 @@ field as a texture), `draw.js` (the heat of instances: mask, accumulation,
 normalize; WGSL in `wgsl/draw.js`, mask geometry in `mask.js`), `copy.js`.
 `map/visualization/AverageGridLayerWebGPU.js` puts `draw.js` on a MapLibre
 map.
+
+## 10. edges
+
+`src/map/heat/` is the whole heat pipeline: the worker (`worker.js`, the
+export `js-indexus-sdk/map/heat-worker`; it reads, keeps one summary per
+zone, plans, reconciles, overlays points, searches with `Nearby`, and loads
+the polygon covering `polygonCovering.wasm`), its options (`options.js`,
+`config.js`) and the main-thread side (`pipeline.js`, `compose.js`).
+`src/map/` adds the MapLibre layer and styles; `src/react/` the hook.
 
 ## Shared fixtures
 

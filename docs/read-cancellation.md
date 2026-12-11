@@ -16,9 +16,9 @@ Cancellation preserves cached data and peer knowledge. Late results from an
 aborted transport do not populate the cache. A deadline is not evidence that a
 peer left. No write operation is covered by these read cancellation scopes.
 
-The heat worker (`src/heat/worker.js`) gives each batch of zones
+The heat worker (`src/map/heat/worker.js`) gives each batch of zones
 it asks for its own controller and aborts the batches the view no longer
-needs. Blocks already in the store remain intact. Hidden maps and leaving Aggregate
+needs. Blocks already in the store remain intact. Hidden maps and leaving the sum surface
 cancel the traversal; returning restarts an incomplete traversal. Point record
 reads stay alive across zooms while their geographic prefixes still intersect
 the viewport; offscreen prefixes are canceled. Nearby search uses a separate

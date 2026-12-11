@@ -1,5 +1,5 @@
 // React bridge to the heatmap: the heat pipeline (map/heat/pipeline.js over
-// map/workers/heat.worker.js). It needs WebGPU; without it nothing is drawn
+// map/heat/worker.js). It needs WebGPU; without it nothing is drawn
 // and the app shows its own notice (map/visualization/unsupported.js).
 //
 // The controller is one stable object whatever runs behind it: the layer and
@@ -16,7 +16,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { createHeatmapPipeline } from "../map/heat/pipeline.js";
-import { COLLECTION_DEFAULTS } from "../map/lib/heatmapConfig.js";
+import { COLLECTION_DEFAULTS } from "../map/heat/config.js";
 import { webgpuSupport } from "../gpu/device.js";
 
 /** log1p(count): what a collection without rules of its own shows. */
@@ -164,7 +164,7 @@ export function useHeatmap(props) {
   // One worker per collection, network and options.
   useEffect(() => {
     if (!supported || !network?.peers?.length || bearer === "") return;
-    const worker = new Worker(new URL("../map/workers/heat.worker.js", import.meta.url), {
+    const worker = new Worker(new URL("../map/heat/worker.js", import.meta.url), {
       type: "module",
     });
     const app = latest.current;
