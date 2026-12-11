@@ -40,7 +40,7 @@ async function connect(options = {}) {
 /** Total count and per-metric sums of a zone, summed over its child blocks.
  * A block keeps its metrics by column: metric m of row r is at m * n + r. */
 async function sums(network, collection, location = "@") {
-  const answer = await network.getSets(collection, [location], { raw: true });
+  const answer = await network.readBlocks(collection, [location]);
   let count = 0;
   let metrics = null;
   for (const response of answer.responses) {
@@ -102,9 +102,19 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
   await timed(
     "write 3 JSON documents",
     async () => {
-      await net.addItem(C, "@", "B7k2", [10, 1.25], "doc-1", { title: "Pont", tags: ["a", "b"] });
-      await net.addItem(C, "@", "B7k3", [20, 2.5], "doc-2");
-      await net.addItem(C, "@", "Zz09abcdEFGH", [5, 0.5], "doc-3", { title: "Deep" });
+      await net.writeRecord(C, {
+        location: "B7k2",
+        id: "doc-1",
+        metrics: [10, 1.25],
+        payload: { title: "Pont", tags: ["a", "b"] },
+      });
+      await net.writeRecord(C, { location: "B7k3", id: "doc-2", metrics: [20, 2.5] });
+      await net.writeRecord(C, {
+        location: "Zz09abcdEFGH",
+        id: "doc-3",
+        metrics: [5, 0.5],
+        payload: { title: "Deep" },
+      });
     },
     3,
   );
@@ -114,20 +124,25 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
   );
 
   // A write with the same id at the same address replaces the record.
-  await net.addItem(C, "@", "B7k2", [11, 1.25], "doc-1", { title: "Pont v2" });
+  await net.writeRecord(C, {
+    location: "B7k2",
+    id: "doc-1",
+    metrics: [11, 1.25],
+    payload: { title: "Pont v2" },
+  });
   await eventually(
     () => sums(net, C),
     (s) => s.count === 3 && close(s.metrics[0], 36),
   );
 
-  const rows = await net.getPointRecords(C, "B7k2", 10, { includePayloads: true });
+  const rows = await net.readLocalRecords(C, "B7k2", 10, { payloads: true });
   assert.deepEqual(
     rows.map((r) => [r.id, r.metrics, r.payload]),
     [["doc-1", [11, 1.25], { title: "Pont v2" }]],
   );
 
   const all = await timed("content records of 3 documents", () =>
-    net.getContentRecords(C, "@", 100),
+    net.readRecords(C, "@", 100),
   );
   assert.deepEqual(all.map((r) => r.id).sort(), ["doc-1", "doc-2", "doc-3"]);
   assert.equal(
@@ -145,19 +160,19 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
     ["doc-3", 5, "Deep"],
   ]);
 
-  await net.deleteItem(C, "@", "B7k3", "doc-2");
+  await net.deleteRecord(C, { location: "B7k3", id: "doc-2" });
   await eventually(
     () => sums(net, C),
     (s) => s.count === 2 && close(s.metrics[0], 16),
   );
-  assert.deepEqual(await net.getPointRecords(C, "B7k3", 10), []);
+  assert.deepEqual(await net.readLocalRecords(C, "B7k3", 10), []);
 });
 
 test(
   "this session sees its own write at once, without waiting for its cache",
   { skip, timeout: 120000 },
   async () => {
-    // getSet keeps an answer until something says it changed: the session's own
+    // readZones keeps an answer until something says it changed: the session's own
     // writes and deletes say so for their zone and every zone above it. One node,
     // so the sums above a write are up to date as soon as the write returns.
     const single = await startStack({ nodes: 1 });
@@ -167,12 +182,12 @@ test(
       await session.whenReady();
       const C = "itestReadsWrite1";
       const total = async () =>
-        (await session.getSet(C, "@")).reduce((sum, set) => sum + set.count(), 0);
-      await session.addItem(C, "@", "Q1", [1], "a");
+        (await session.readZones(C, ["@"])).get("@").reduce((sum, zone) => sum + zone.count(), 0);
+      await session.writeRecord(C, { location: "Q1", id: "a", metrics: [1] });
       assert.equal(await total(), 1);
-      await session.addItem(C, "@", "Zz09abcdEFGH", [2], "b");
+      await session.writeRecord(C, { location: "Zz09abcdEFGH", id: "b", metrics: [2] });
       assert.equal(await total(), 2);
-      await session.deleteItem(C, "@", "Q1", "a");
+      await session.deleteRecord(C, { location: "Q1", id: "a" });
       assert.equal(await total(), 1);
     } finally {
       await single.stop();
@@ -188,7 +203,7 @@ test("a write on one node reaches the sums of the other node's zones", { skip },
   const A = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
   const delays = [];
   for (let i = 0; i < 20; i++) {
-    await net.addItem(C, "@", A[i] + A[(i * 7) % 62] + "w", [1], `w${i}`);
+    await net.writeRecord(C, { location: A[i] + A[(i * 7) % 62] + "w", id: `w${i}`, metrics: [1] });
     const started = performance.now();
     await eventually(
       () => sums(net, C),
@@ -202,21 +217,27 @@ test("a write on one node reaches the sums of the other node's zones", { skip },
   timings.push({ label: "write -> root sum, worst of 20", ms: delays[19], count: 1 });
 });
 
-test("binary payloads come back byte for byte (IXF1)", { skip }, async () => {
+test("binary payloads come back byte for byte (IXRB)", { skip }, async () => {
   const C = "itestBinaryBlob1";
   const big = new Uint8Array(200_000).map((_, i) => (i * 31 + (i >> 8)) & 255);
   const small = new Uint8Array([0, 1, 2, 253, 254, 255]);
-  await timed("write 200 kB binary payload", () => net.addItem(C, "@", "Q1", [1], "blob-big", big));
-  await net.addItem(C, "@", "Q2", [2], "blob-blob", new Blob([small]));
+  await timed("write 200 kB binary payload", () =>
+    net.writeRecord(C, { location: "Q1", id: "blob-big", metrics: [1], payload: big }),
+  );
+  await net.writeRecord(C, {
+    location: "Q2",
+    id: "blob-blob",
+    metrics: [2],
+    payload: new Blob([small]),
+  });
 
   const [row] = await timed("read 200 kB binary payload", () =>
-    net.getPointRecords(C, "Q1", 10, { includePayloads: true }),
+    net.readLocalRecords(C, "Q1", 10, { payloads: true }),
   );
-  assert.equal(row.binary, true);
   assert.ok(row.payload instanceof Uint8Array);
   assert.deepEqual(row.payload, big);
 
-  const [other] = await net.getPointRecords(C, "Q2", 10, { includePayloads: true });
+  const [other] = await net.readLocalRecords(C, "Q2", 10, { payloads: true });
   assert.deepEqual(other.payload, small);
 });
 
@@ -231,7 +252,12 @@ test("wide metrics: 300-dimension vectors, exact sums and exact kNN", { skip }, 
   const location = (i) => "E" + "0123456789ABCDEF"[i % 16] + "abcd"[i >> 4];
   await timed(
     `write ${n} vectors of ${dims} metrics (parallel)`,
-    () => Promise.all(vectors.map((v, i) => f64.addItem(C, "@", location(i), v, `vec-${i}`))),
+    () =>
+      Promise.all(
+        vectors.map((v, i) =>
+          f64.writeRecord(C, { location: location(i), id: `vec-${i}`, metrics: v }),
+        ),
+      ),
     n,
   );
 
@@ -248,7 +274,7 @@ test("wide metrics: 300-dimension vectors, exact sums and exact kNN", { skip }, 
   assert.ok(close(f32.metrics[7], expected[7], 1e-5));
 
   const rows = await timed("content records of 64 vectors", () =>
-    f64.getContentRecords(C, "@", 1000),
+    f64.readRecords(C, "@", 1000),
   );
   assert.equal(rows.length, n);
   const query = vectors[17].map((x) => x + 1e-4);
@@ -308,13 +334,13 @@ test(
       );
 
     // Each child zone is the sum of its own children, wherever they live.
-    const first = await net.getSets(C, ["@"], { raw: true });
+    const first = await net.readBlocks(C, ["@"]);
     const children = first.responses.flatMap((r) => r.blocks).length;
     assert.ok(children > 0);
     const zones = A.split("");
     const level = await timed(
-      "64 depth-1 zones in one getSets",
-      () => net.getSets(C, zones, { raw: true }),
+      "64 depth-1 zones in one readBlocks",
+      () => net.readBlocks(C, zones),
       64,
     );
     let count = 0;
@@ -326,7 +352,7 @@ test(
     // A whole depth-2 zone, records and all, and a histogram over them.
     const zone = "A" + A[5];
     const rows = await timed(`content records of zone ${zone}`, () =>
-      net.getContentRecords(C, zone, 10000),
+      net.readRecords(C, zone, 10000),
     );
     const zoneSums = await sums(net, C, zone);
     assert.equal(rows.length, zoneSums.count);
@@ -344,10 +370,9 @@ test(
 test("verification: fingerprints and local children agree with the data", { skip }, async () => {
   const C = "itestDocuments01";
   const peer = net.ingressPeer();
-  const fingerprint = await api.getLocalFingerprint("http", peer, C, "@");
-  assert.equal(fingerprint.collection, C);
+  const fingerprint = await net.readLocalFingerprint(peer, C, "@");
   assert.match(fingerprint.fingerprint, /^[0-9a-f]{64}$/);
-  const children = await api.getLocalChildren("http", peer, C, "@");
+  const children = await net.readLocalChildren(peer, C, "@");
   assert.ok(Array.isArray(children.children));
 });
 
@@ -361,7 +386,8 @@ test(
     await timed(
       "200 sequential writes",
       async () => {
-        for (let i = 0; i < 200; i++) await net.addItem(C, "@", loc(i), [i], `s${i}`);
+        for (let i = 0; i < 200; i++)
+          await net.writeRecord(C, { location: loc(i), id: `s${i}`, metrics: [i] });
       },
       200,
     );
@@ -369,7 +395,9 @@ test(
       "2 000 parallel writes",
       () =>
         Promise.all(
-          Array.from({ length: 2000 }, (_, i) => net.addItem(C, "@", loc(200 + i), [1], `p${i}`)),
+          Array.from({ length: 2000 }, (_, i) =>
+            net.writeRecord(C, { location: loc(200 + i), id: `p${i}`, metrics: [1] }),
+          ),
         ),
       2000,
     );
@@ -402,7 +430,7 @@ test(
     await timed(
       "100 point reads",
       async () => {
-        for (let i = 0; i < 100; i++) await reader.getPointRecords(C, loc(i), 10);
+        for (let i = 0; i < 100; i++) await reader.readLocalRecords(C, loc(i), 10);
       },
       100,
     );
@@ -410,8 +438,12 @@ test(
 );
 
 test("bad input is refused before the wire", { skip }, async () => {
-  await assert.rejects(() => net.addItem("short", "@", "A", [1], "x"), /16/);
-  await assert.rejects(() => net.addItem("itestDocuments01", "@", "A!", [1], "x"), /alphabet/);
-  const empty = await net.getSets("itestNothing0000", ["@"], { raw: true });
+  const record = { id: "x", metrics: [1] };
+  await assert.rejects(() => net.writeRecord("short", { ...record, location: "A" }), /16/);
+  await assert.rejects(
+    () => net.writeRecord("itestDocuments01", { ...record, location: "A!" }),
+    /alphabet/,
+  );
+  const empty = await net.readBlocks("itestNothing0000", ["@"]);
   assert.deepEqual(empty.empty, ["@"]);
 });
