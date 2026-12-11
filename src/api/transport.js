@@ -1,7 +1,7 @@
 import { checkRead, canceledRead } from "../utilities/sharedRead.js";
 import { getHostFromIP } from "../utilities/network.js";
 
-/** Shared address, authorization, cancellation and deadline policy for peer RPCs. */
+/** The one fetch path of the SDK: address, authorization, cancellation and deadline of a peer call. */
 export function peerUrl(protocol, ip, port, path, gateway) {
   const suffix = path.startsWith("/") ? path : `/${path}`;
   if (typeof gateway === "string" && gateway) {
@@ -11,15 +11,23 @@ export function peerUrl(protocol, ip, port, path, gateway) {
   return `${protocol}://${getHostFromIP(ip)}:${port}${suffix}`;
 }
 
-// These local reads must answer from the selected peer, even through a gateway.
-export function requestLocalPeer(protocol, peer, path, params, options, binaryContentType) {
-  const url = peerUrl(protocol, peer.ip(), peer.port(), path, options.gateway);
-  return requestPeer(url, options, { params, redirect: "error", binaryContentType });
-}
-
 export function authHeaders(extra = {}) {
   const token = globalThis.__INDEXUS_BEARER__ || globalThis.process?.env?.INDEXUS_BEARER;
   return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
+
+/**
+ * The peer that holds a zone, from `X-Indexus-Owner` (`ip|port`) and
+ * `X-Indexus-Owner-Name` (its id): on a 409 of a `mode=local` read, and after
+ * a write a node relayed.
+ * @param {Record<string, string>} headers lowercased
+ * @returns {{ name: string, ip: string, port: number } | null}
+ */
+export function ownerFromHeaders(headers) {
+  const name = headers?.["x-indexus-owner-name"];
+  const [ip, port] = String(headers?.["x-indexus-owner"] ?? "").split("|");
+  if (!name || !ip || !(Number(port) > 0)) return null;
+  return { name, ip, port: Number(port) };
 }
 
 // Errors keep the shape the read path tests (network/helpers.js
@@ -36,22 +44,14 @@ function headersObject(headers) {
   return out;
 }
 
-async function readData(response, responseType) {
-  if (responseType === "arraybuffer") return response.arrayBuffer();
-  const text = await response.text();
-  try {
-    return text ? JSON.parse(text) : text;
-  } catch {
-    return text;
-  }
-}
-
 /**
- * One peer RPC with fetch. `config`: `method` (default get), `data` (sent as
- * JSON), `body` (raw fetch body), `params` (query), `headers`, `timeout`, `responseType`
- * ("arraybuffer", else JSON or text) and optional `binaryContentType`
- * (read matching successful responses as bytes). Resolves `{status, headers, data}` with
- * lowercased header names; a non-2xx status rejects with `error.response`.
+ * One peer call. `config`: `method` (default GET), `body`, `params` (query),
+ * `headers`, `timeout`, `redirect`, `contentType`, the type a successful
+ * answer with a body must have, and `consume`, which takes the successful
+ * Response and streams its body past the deadline (it only bounds the wait
+ * for the headers). Resolves `{status, headers, data, owner}`: `data` is the
+ * body as an ArrayBuffer, or what `consume` returned; `headers` are lowercased. A non-2xx
+ * status rejects with `error.response`, whose `data` is the text/plain reason.
  */
 export async function requestPeer(url, options = {}, config = {}) {
   const limit = options.timeoutMs ?? config.timeout ?? 15000;
@@ -59,17 +59,12 @@ export async function requestPeer(url, options = {}, config = {}) {
   const signal = options.signal;
   if (signal?.aborted) throw canceledRequest();
   if (config.params) url += (url.includes("?") ? "&" : "?") + new URLSearchParams(config.params);
-  const headers = authHeaders(config.headers);
-  const init = { method: (config.method ?? "get").toUpperCase(), headers };
+  const init = { method: (config.method ?? "get").toUpperCase(), headers: authHeaders(config.headers) };
   if (config.redirect) init.redirect = config.redirect;
-  if (config.body !== undefined) {
-    init.body = config.body;
-  } else if (config.data !== undefined) {
-    headers["Content-Type"] = "application/json";
-    init.body = JSON.stringify(config.data);
-  }
+  if (config.body !== undefined) init.body = config.body;
   const controller = new AbortController();
-  let timedOut = false;
+  let timedOut = false,
+    consuming = false;
   const timer = setTimeout(() => {
     timedOut = true;
     controller.abort();
@@ -79,27 +74,34 @@ export async function requestPeer(url, options = {}, config = {}) {
   try {
     const answer = await fetch(url, { ...init, signal: controller.signal });
     const headers = headersObject(answer.headers);
-    let responseType = config.responseType;
-    if (answer.ok && config.binaryContentType) {
-      const type = headers["content-type"]?.split(";")[0].trim();
-      if (type !== config.binaryContentType) {
-        throw transportError(`Expected ${config.binaryContentType} response`, "ERR_BAD_RESPONSE", {
-          status: answer.status,
-          headers,
-        });
-      }
-      responseType = "arraybuffer";
+    const owner = ownerFromHeaders(headers);
+    if (!answer.ok) {
+      const response = { status: answer.status, headers, owner, data: await answer.text() };
+      const code = answer.status >= 500 ? "ERR_BAD_RESPONSE" : "ERR_BAD_REQUEST";
+      throw transportError(`Request failed with status code ${answer.status}`, code, response);
     }
-    const response = {
-      status: answer.status,
-      headers,
-      data: await readData(answer, responseType),
-    };
-    if (answer.ok) return response;
-    const code = answer.status >= 500 ? "ERR_BAD_RESPONSE" : "ERR_BAD_REQUEST";
-    throw transportError(`Request failed with status code ${answer.status}`, code, response);
+    const type = headers["content-type"]?.split(";")[0].trim().toLowerCase();
+    if (config.contentType && answer.status !== 204 && type !== config.contentType) {
+      await answer.body?.cancel();
+      throw transportError(`Expected ${config.contentType}, got ${type}`, "ERR_BAD_RESPONSE", {
+        status: answer.status,
+        headers,
+        owner,
+      });
+    }
+    if (!config.consume) {
+      return { status: answer.status, headers, owner, data: await answer.arrayBuffer() };
+    }
+    clearTimeout(timer);
+    consuming = true;
+    try {
+      return { status: answer.status, headers, owner, data: await config.consume(answer) };
+    } catch (error) {
+      await answer.body?.cancel().catch(() => {});
+      throw error;
+    }
   } catch (error) {
-    if (error?.response) throw error;
+    if (error?.response || consuming) throw error;
     if (timedOut) throw transportError(`timeout of ${timeout}ms exceeded`, "ECONNABORTED");
     if (signal?.aborted) throw canceledRequest();
     throw transportError(error?.message ?? "Network Error", "ERR_NETWORK");

@@ -1,99 +1,44 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
-import { requestPeer } from "./transport.js";
+import { requestPeer, ownerFromHeaders } from "./transport.js";
 import { transientReadFailure } from "../network/helpers.js";
-import { deleteItem } from "./deleteItem.js";
+import { withNode, reply } from "./node.testkit.mjs";
 
-test("RPC transport retains authorization and custom headers while enforcing deadlines", async () => {
-  let headers;
-  const server = http.createServer((req, res) => {
-    headers = req.headers;
-    if (req.url === "/wait") return;
-    res.end("{}");
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+test("authorization and custom headers are sent; a deadline aborts the wait", async () => {
   const prior = globalThis.__INDEXUS_BEARER__;
   globalThis.__INDEXUS_BEARER__ = "wire-test";
   try {
-    const url = `http://127.0.0.1:${server.address().port}`;
-    await requestPeer(url, {}, { headers: { "X-Test": "kept" } });
-    assert.equal(headers.authorization, "Bearer wire-test");
-    assert.equal(headers["x-test"], "kept");
-    await assert.rejects(requestPeer(url + "/wait", { timeoutMs: 50 }), { code: "ECONNABORTED" });
+    await withNode(
+      (req, res) => req.url.pathname !== "/wait" && res.end(),
+      async (_peer, requests, url) => {
+        await requestPeer(url, {}, { headers: { "X-Test": "kept" } });
+        assert.equal(requests[0].headers.authorization, "Bearer wire-test");
+        assert.equal(requests[0].headers["x-test"], "kept");
+        const error = await requestPeer(url + "/wait", { timeoutMs: 30 }).catch((e) => e);
+        assert.equal(error.code, "ECONNABORTED");
+        assert.equal(error.response, undefined);
+        assert.equal(transientReadFailure(error), true);
+      },
+    );
   } finally {
     globalThis.__INDEXUS_BEARER__ = prior;
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
   }
 });
 
-test("cancelling write backpressure releases the timer and never sends the retry", async () => {
-  let calls = 0,
-    first;
-  const response = new Promise((resolve) => (first = resolve));
-  const server = http.createServer((_req, res) => {
-    calls++;
-    res.writeHead(503, { "Retry-After": "60" });
-    res.end("{}");
-    first();
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const controller = new AbortController(),
-    peer = { ip: () => "127.0.0.1", port: () => server.address().port };
-  try {
-    const pending = deleteItem("http", peer, "collection", "@", "a", "id", {
-      signal: controller.signal,
-    });
-    const rejected = assert.rejects(pending, { code: "ERR_CANCELED" });
-    await response;
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    controller.abort();
-    await rejected;
-    assert.equal(calls, 1);
-  } finally {
-    controller.abort();
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-});
-
-/** A server answering every request with `handle(req, res)`, closed after `run(url)`. */
-async function withServer(handle, run) {
-  const server = http.createServer(handle);
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  try {
-    await run(`http://127.0.0.1:${server.address().port}`);
-  } finally {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  }
-}
-
-test("a timeout rejects with ECONNABORTED, a transient read failure", async () => {
-  await withServer(
-    () => {},
-    async (url) => {
-      const error = await requestPeer(url, { timeoutMs: 30 }).catch((e) => e);
-      assert.equal(error.code, "ECONNABORTED");
-      assert.equal(error.response, undefined);
-      assert.equal(transientReadFailure(error), true);
-    },
-  );
-});
-
-test("a 5xx rejects with its status, headers and body; 503 is transient, 404 is not", async () => {
-  await withServer(
+test("an error is its status, headers and text/plain reason; 503 is transient, 404 is not", async () => {
+  await withNode(
     (req, res) => {
-      const status = req.url === "/missing" ? 404 : 503;
-      res.writeHead(status, { "Retry-After": "7", "Content-Type": "application/json" });
-      res.end('{"error":"busy"}');
+      res.writeHead(req.url.pathname === "/missing" ? 404 : 503, {
+        "Retry-After": "7",
+        "Content-Type": "text/plain",
+      });
+      res.end("busy");
     },
-    async (url) => {
+    async (_peer, _requests, url) => {
       const busy = await requestPeer(url).catch((e) => e);
       assert.equal(busy.response.status, 503);
       assert.equal(busy.response.headers["retry-after"], "7");
-      assert.deepEqual(busy.response.data, { error: "busy" });
+      assert.equal(busy.response.data, "busy");
       assert.equal(transientReadFailure(busy), true);
       const missing = await requestPeer(url + "/missing").catch((e) => e);
       assert.equal(missing.response.status, 404);
@@ -103,57 +48,60 @@ test("a 5xx rejects with its status, headers and body; 503 is transient, 404 is 
 });
 
 test("a refused connection rejects without a response and is not transient", async () => {
-  let port;
-  await withServer(
-    () => {},
-    async (url) => {
-      port = new URL(url).port;
-    },
-  );
-  const error = await requestPeer(`http://127.0.0.1:${port}`).catch((e) => e);
+  const url = await withNode(reply(200), async (_peer, _requests, url) => url);
+  const error = await requestPeer(url).catch((e) => e);
   assert.equal(error.code, "ERR_NETWORK");
-  assert.equal(error.response?.status ?? null, null);
+  assert.equal(error.response, undefined);
   assert.equal(transientReadFailure(error), false);
 });
 
-test("JSON, query parameters and binary bodies", async () => {
-  await withServer(
+test("a body is bytes, of the type asked; query parameters and the method travel", async () => {
+  await withNode(
     (req, res) => {
-      let body = "";
-      req.on("data", (chunk) => (body += chunk));
-      req.on("end", () => {
-        if (req.url.startsWith("/bin")) {
-          res.writeHead(200, { "Content-Type": "application/octet-stream" });
-          return res.end(Buffer.from([1, 2, 3]));
-        }
-        res.writeHead(200, { "Content-Type": "application/json", "X-Echo": "yes" });
-        res.end(
-          JSON.stringify({
-            method: req.method,
-            url: req.url,
-            body,
-            type: req.headers["content-type"],
-          }),
-        );
-      });
+      res.writeHead(200, { "Content-Type": req.url.pathname === "/json" ? "application/json" : "application/x-test" });
+      res.end(Buffer.from([1, 2, 3]));
     },
-    async (url) => {
-      const post = await requestPeer(
-        url + "/p",
-        {},
-        { method: "post", data: { a: 1 }, params: { origin: "x y" } },
-      );
-      assert.equal(post.status, 200);
-      assert.equal(post.headers["x-echo"], "yes");
-      assert.deepEqual(post.data, {
-        method: "POST",
-        url: "/p?origin=x+y",
-        body: '{"a":1}',
-        type: "application/json",
+    async (_peer, requests, url) => {
+      const answer = await requestPeer(url + "/p", {}, {
+        method: "post",
+        params: { near: "x y" },
+        body: Uint8Array.of(9),
+        contentType: "application/x-test",
       });
-      const bin = await requestPeer(url + "/bin", {}, { responseType: "arraybuffer" });
-      assert.ok(bin.data instanceof ArrayBuffer);
-      assert.deepEqual([...new Uint8Array(bin.data)], [1, 2, 3]);
+      assert.equal(requests[0].method, "POST");
+      assert.equal(requests[0].url.search, "?near=x+y");
+      assert.deepEqual([...requests[0].body], [9]);
+      assert.ok(answer.data instanceof ArrayBuffer);
+      assert.deepEqual([...new Uint8Array(answer.data)], [1, 2, 3]);
+      await assert.rejects(requestPeer(url + "/json", {}, { contentType: "application/x-test" }), /Expected application\/x-test/);
+    },
+  );
+});
+
+test("the owner headers name the peer that holds a zone, on an answer and on an error", async () => {
+  const owner = { "X-Indexus-Owner": "10.0.0.2|21002", "X-Indexus-Owner-Name": "BBBBBBBBBBBBBBBB" };
+  await withNode(
+    (req, res) => reply(req.url.pathname === "/held" ? 409 : 204, owner)(req, res),
+    async (_peer, _requests, url) => {
+      const want = { name: "BBBBBBBBBBBBBBBB", ip: "10.0.0.2", port: 21002 };
+      assert.deepEqual((await requestPeer(url)).owner, want);
+      const error = await requestPeer(url + "/held").catch((e) => e);
+      assert.deepEqual(error.response.owner, want);
+    },
+  );
+  assert.equal(ownerFromHeaders({ "x-indexus-owner": "10.0.0.2" }), null);
+});
+
+test("a consumer streams the body past the deadline", async () => {
+  await withNode(
+    (_req, res) => {
+      res.writeHead(200);
+      res.write("a");
+      setTimeout(() => res.end("b"), 60);
+    },
+    async (_peer, _requests, url) => {
+      const { data } = await requestPeer(url, { timeoutMs: 30 }, { consume: (r) => r.text() });
+      assert.equal(data, "ab");
     },
   );
 });
