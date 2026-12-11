@@ -62,10 +62,9 @@ export function ownerFromHeaders(headers) {
   return { name, ip, port: Number(port) };
 }
 
-// Errors keep the shape the read path tests (network/helpers.js
-// transientFailure): `response.status` for an HTTP error, `code`
-// ECONNABORTED for a timeout, ERR_CANCELED for an abort, ERR_NETWORK when no
-// answer came.
+// Errors keep the shape transientFailure reads: `response.status` for an
+// HTTP error, `code` ECONNABORTED for a timeout, ERR_CANCELED for an abort,
+// ERR_NETWORK when no answer came.
 function transportError(message, code, response) {
   return Object.assign(new Error(message), { code, ...(response && { response }) });
 }
