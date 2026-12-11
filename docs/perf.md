@@ -6,10 +6,10 @@ produit le même format de résultat ; un seul comparateur les lit tous.
 
 | Suite | Commande | Mesure | Référence |
 |---|---|---|---|
-| `core/go` | `core/scripts/perf/run.sh out.json` | encodage `/sets` IXB2, projection de lecture, inventaire, insertions, scellement, trames de connaissance | `core/perf/baseline/go.json` |
+| `core/go` | `core/scripts/perf/run.sh out.json` | encodage `/blocks` IXB2, projection de lecture, inventaire, insertions, scellement, trames de connaissance | `core/perf/baseline/go.json` |
 | `sdk-js/node` | `node scripts/perf/run.mjs --out out.json` | décodage IXB2, `Space`, `projectRowsCPU`, MOVE par le walk : temps et mémoire allouée | `sdk-js/perf/baseline/node.json` |
 | `sdk-js/browser` | `node scripts/perf/browser/build.mjs` puis ouvrir `scripts/perf/browser/dist/perf.html` | noyau cells sur le GPU, rendu `AverageGridLayerWebGPU` sur données synthétiques | à produire sur le Mac |
-| `experiences/explore-bench` | `/explore.html?bench=<parcours>` | parcours de caméra réel : première donnée, cadence, octets, requêtes `/sets`, mémoire | à produire sur le Mac |
+| `experiences/explore-bench` | `/explore.html?bench=<parcours>` | parcours de caméra réel : première donnée, cadence, octets, requêtes `/blocks`, mémoire | à produire sur le Mac |
 
 ## Format `indexus-perf/1`
 
@@ -190,14 +190,14 @@ jusqu’à `&runs=N` (3 par défaut), puis affiche le JSON (chaque exécution es
 `env.settleTimedOut` signale une attente arrivée à 30 s.
 
 Métriques (`explore.<parcours>.*`) : `first-data` (de la navigation à l’image
-qui suit la première réponse `/sets` : borne basse, le décodage et l’envoi au
+qui suit la première réponse `/blocks` : borne basse, le décodage et l’envoi au
 GPU viennent après), `first-settled`, `path` (durée du parcours avec ses
 attentes), `frame.p50/p95/p99` et `frame.over50ms` (intervalles
 `requestAnimationFrame` pendant les mouvements), `sets.requests`,
 `sets.transfer` et `sets.body` (octets sur le fil et corps encodé),
 `network.requests`, `network.transfer`, `js.heap` (Chrome seulement).
 
-Resource Timing est propre à chaque contexte et la plupart des lectures `/sets`
+Resource Timing est propre à chaque contexte et la plupart des lectures `/blocks`
 partent des workers : avec `?bench`, et seulement avec, Explore démarre ses
 workers par un amorçage qui renvoie leurs entrées sur un `BroadcastChannel`.
 Les workers internes de MapLibre (URL `blob:`) ne passent pas par l’amorçage :

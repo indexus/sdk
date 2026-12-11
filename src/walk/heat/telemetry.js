@@ -1,6 +1,6 @@
 // What the heat worker tells the main thread about its network: peers (and a
 // wider table worth a second read), request activity batched per 200 ms so a
-// drill is not one render per /sets, and read metrics once a second.
+// drill is not one render per /blocks, and read metrics once a second.
 
 const ACTIVITY_FLUSH_MS = 200;
 const ACTIVITY_BATCH_MAX = 64;

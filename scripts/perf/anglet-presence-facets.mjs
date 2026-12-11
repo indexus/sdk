@@ -37,7 +37,7 @@ function heightBucket(r) {
 }
 const sourceDir = await mkdtemp(join(tmpdir(), "indexus-facets-"));
 try {
-  // Export in the same decoded one-row column-major layout as API.getSets.
+  // Export in the same decoded one-row column-major layout as API.readBlocks.
   // Keep a separate file for each zone's documents so skips avoid real reads.
   const cells = [];
   for (const [zone, records] of groups) {

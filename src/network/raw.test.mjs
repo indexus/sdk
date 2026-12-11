@@ -1,4 +1,4 @@
-// `getSets(..., {raw: true})`: the IXB2 answers reach the caller as they
+// `readBlocks`: the IXB2 answers reach the caller as they
 // arrived, against real HTTP nodes. Navigation, owners, coalescence and
 // cancellation work as for elements; nothing of the rows stays in the network.
 
@@ -9,7 +9,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 
 import { Network } from "./index.js";
-import { getSets as wireGetSets } from "../api/getSets.js";
+import { readBlocks as wireReadBlocks } from "../api/blocks.js";
 import { Peer } from "../wire/peers.js";
 import { BLOCK_CONTENT_TYPE, suffixAt } from "../wire/block.js";
 import { zoneKey } from "../tree/alphabet.js";
@@ -30,13 +30,13 @@ const goldenF64 = JSON.parse(
 
 /**
  * A node on a local port. `answer(locations, url)` returns `{type, body}`;
- * every `/sets` request is recorded as its list of locations.
+ * every `/blocks` request is recorded as its list of locations.
  */
 async function startNode(name, answer) {
   const requests = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://node");
-    const locations = url.searchParams.get("location").split(",");
+    const locations = url.searchParams.get("zone").split(",");
     requests.push({ locations, url });
     const { type, body, delayMs = 0 } = answer(locations, url);
     if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -58,17 +58,17 @@ async function startNode(name, answer) {
   };
 }
 
-/** The real `/sets` call; peers are named without a ping. */
+/** The real `/blocks` call; peers are named without a ping. */
 function apiFor(nodes) {
   return {
-    async pingPeer(_protocol, ip, port) {
+    async ping(_protocol, ip, port) {
       const node = nodes.find((candidate) => candidate.port === Number(port));
-      return new Peer(node.name, { [ip]: null }, Number(port), ip);
+      return new Peer(node.name, [ip], Number(port), ip);
     },
-    async getNeighbors() {
+    async neighbors() {
       return [];
     },
-    getSets: wireGetSets,
+    readBlocks: wireReadBlocks,
   };
 }
 
@@ -115,11 +115,9 @@ test("raw IXB2 f32: the body comes back whole, with views on it, and no element 
   const node = await startNode(NAME_A, () => block()(basic));
   try {
     const net = await networkOn([node]);
-    const out = await net.getSets(COLLECTION, ["@", "7", "q"], { raw: true });
+    const out = await net.readBlocks(COLLECTION, ["@", "7", "q"]);
 
     assert.equal(node.requests.length, 1);
-    assert.equal(node.requests[0].url.searchParams.get("format"), "block");
-    assert.equal(out.format, "block");
     assert.equal(out.responses.length, 1);
     const [answer] = out.responses;
     assert.ok(answer.buffer instanceof ArrayBuffer);
@@ -152,10 +150,9 @@ test("raw IXB2 f64: metrics are Float64Array views on the body", async () => {
   const node = await startNode(NAME_A, () => block()(basicF64));
   try {
     const net = await networkOn([node]);
-    const out = await net.getSets(COLLECTION, ["@", "7"], { raw: true, metrics: "f64" });
+    const out = await net.readBlocks(COLLECTION, ["@", "7"], { metrics: "f64" });
 
     assert.equal(node.requests[0].url.searchParams.get("metrics"), "f64");
-    assert.equal(out.format, "block");
     const [answer] = out.responses;
     assert.equal(answer.buffer.byteLength, basicF64.byteLength);
     for (const rows of answer.blocks) {
@@ -174,8 +171,8 @@ test("a session in f64 reads raw through the coalesce pool", async () => {
   try {
     const net = await networkOn([node], { metrics: "f64" });
     const [a, b] = await Promise.all([
-      net.getSets(COLLECTION, ["@"], { raw: true }),
-      net.getSets(COLLECTION, ["7"], { raw: true }),
+      net.readBlocks(COLLECTION, ["@"]),
+      net.readBlocks(COLLECTION, ["7"]),
     ]);
     assert.equal(node.requests.length, 1);
     assert.equal(node.requests[0].url.searchParams.get("metrics"), "f64");
@@ -193,9 +190,9 @@ test("raw callers of one tick share one request and the same answer", async () =
   try {
     const net = await networkOn([node]);
     const [first, second, third] = await Promise.all([
-      net.getSets(COLLECTION, ["a", "b"], { raw: true }),
-      net.getSets(COLLECTION, ["b", "c"], { raw: true }),
-      net.getSets(COLLECTION, ["e"], { raw: true }),
+      net.readBlocks(COLLECTION, ["a", "b"]),
+      net.readBlocks(COLLECTION, ["b", "c"]),
+      net.readBlocks(COLLECTION, ["e"]),
     ]);
 
     assert.equal(node.requests.length, 1, "one batch for the three callers");
@@ -224,9 +221,9 @@ test("a raw read joins the raw read already on the wire for its zone", async () 
   }));
   try {
     const net = await networkOn([node]);
-    const early = net.getSets(COLLECTION, ["a"], { raw: true });
+    const early = net.readBlocks(COLLECTION, ["a"]);
     await new Promise((resolve) => setTimeout(resolve, 10));
-    const late = net.getSets(COLLECTION, ["a"], { raw: true });
+    const late = net.readBlocks(COLLECTION, ["a"]);
     const [first, second] = await Promise.all([early, late]);
 
     assert.equal(node.requests.length, 1);
@@ -244,9 +241,9 @@ test("an element read joins the raw read already on the wire for its zone", asyn
   }));
   try {
     const net = await networkOn([node]);
-    const raw = net.getSets(COLLECTION, ["a"], { raw: true });
+    const raw = net.readBlocks(COLLECTION, ["a"]);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const elements = await net.getSets(COLLECTION, ["a"]);
+    const elements = await net.readZones(COLLECTION, ["a"]);
     await raw;
 
     assert.equal(node.requests.length, 1);
@@ -262,8 +259,8 @@ test("an element read joins the raw read already on the wire for its zone", asyn
 test("raw batches are chunked like element batches", async () => {
   const node = await startNode(NAME_A, (locations) => block()(childrenOf(locations)));
   try {
-    const net = await networkOn([node], { setsMaxChunkSize: 2 });
-    const out = await net.getSets(COLLECTION, ["a", "b", "c", "d", "e"], { raw: true });
+    const net = await networkOn([node], { maxChunkSize: 2 });
+    const out = await net.readBlocks(COLLECTION, ["a", "b", "c", "d", "e"]);
 
     assert.equal(node.requests.length, 3);
     assert.equal(out.responses.length, 3);
@@ -300,8 +297,7 @@ test("direct raw: redirects are followed and the owner is remembered, without ca
       "the table starts with A alone",
     );
 
-    const out = await net.getSets(COLLECTION, ["a", "b", "e"], { raw: true });
-    assert.equal(out.format, "block");
+    const out = await net.readBlocks(COLLECTION, ["a", "b", "e"]);
     assert.equal(
       out.responses.length,
       1,
@@ -314,7 +310,7 @@ test("direct raw: redirects are followed and the owner is remembered, without ca
     assert.equal(b.requests.length, 1);
     // "e" had no redirect, so it is probed on the next nearest peer, in the same batch.
     assert.deepEqual(b.requests[0].locations, ["a", "b", "e"]);
-    assert.equal(b.requests[0].url.searchParams.get("deep"), "false");
+    assert.equal(b.requests[0].url.searchParams.get("mode"), "local");
     assert.deepEqual(out.empty, ["e"], "no rows and no redirect up to the root: empty");
     assert.deepEqual(out.unresolved, []);
 
@@ -324,7 +320,7 @@ test("direct raw: redirects are followed and the owner is remembered, without ca
 
     // The remembered owner is asked first: no redirect round the second time.
     const before = a.requests.length;
-    const again = await net.getSets(COLLECTION, ["a"], { raw: true });
+    const again = await net.readBlocks(COLLECTION, ["a"]);
     assert.equal(a.requests.length, before);
     assert.equal(b.requests.length, 2);
     assert.deepEqual(
@@ -345,7 +341,7 @@ test("a canceled raw read rejects and closes its request", async () => {
   try {
     const net = await networkOn([node]);
     const controller = new AbortController();
-    const read = net.getSets(COLLECTION, ["a"], { raw: true, signal: controller.signal });
+    const read = net.readBlocks(COLLECTION, ["a"], { signal: controller.signal });
     setTimeout(() => controller.abort(), 20);
     await assert.rejects(read, { name: "AbortError" });
     assert.equal(net._inflight.size, 0);
@@ -358,7 +354,7 @@ test("a zone whose node cannot be reached is unresolved, not empty", async () =>
   const node = await startNode(NAME_A, (locations) => block()(childrenOf(locations)));
   const net = await networkOn([node], { navigation: "direct" });
   await node.stop();
-  const out = await net.getSets(COLLECTION, ["a"], { raw: true });
+  const out = await net.readBlocks(COLLECTION, ["a"]);
   assert.deepEqual(out.responses, []);
   assert.deepEqual(out.empty, []);
   assert.deepEqual(out.unresolved, ["a"]);
@@ -368,8 +364,7 @@ test("raw with no location asks nothing", async () => {
   const node = await startNode(NAME_A, () => block()(basic));
   try {
     const net = await networkOn([node]);
-    assert.deepEqual(await net.getSets(COLLECTION, [], { raw: true }), {
-      format: "block",
+    assert.deepEqual(await net.readBlocks(COLLECTION, []), {
       responses: [],
       empty: [],
       unresolved: [],

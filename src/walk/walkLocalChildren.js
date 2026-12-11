@@ -33,9 +33,9 @@ export async function walkLocalChildren({ collection, pending, visited = [] }, {
   let head = 0, attempts = 0, error = null;
   function commit(response) {
     const { peer, location } = queue[head];
-    if (response?.complete !== false || !Array.isArray(response.children) ||
+    if (typeof response?.complete !== "boolean" || !Array.isArray(response.children) ||
         response.children.length > LOCATION_ALPHABET.length)
-      throw new Error("Expected a partial observation of direct children");
+      throw new Error("Expected an observation of direct children");
     const children = [...response.children];
     if (new Set(children).size !== children.length) throw new Error("Duplicate child address");
     const additions = [];
@@ -51,7 +51,7 @@ export async function walkLocalChildren({ collection, pending, visited = [] }, {
     }
     // All routing decisions must succeed before this pair is consumed.
     for (const item of additions) appendPair(queue, known, item.peer, item.location);
-    observations.push({peer, location, children, complete:false});
+    observations.push({peer, location, children, complete: response.complete});
     done.push(queue[head++]);
   }
 

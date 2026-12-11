@@ -1,6 +1,6 @@
 import { Element } from "./element.js";
 
-class Item extends Element {
+class Record extends Element {
   constructor(collection, hash, metrics, id) {
     super();
 
@@ -27,7 +27,7 @@ class Item extends Element {
   }
 
   /**
-   * Returns the count of items associated with this element.
+   * Returns the count of a record: one.
    * @returns {number}
    */
   count() {
@@ -43,7 +43,7 @@ class Item extends Element {
   }
 
   /**
-   * Returns the unique identifier of this item.
+   * Returns the unique identifier of this record.
    * @returns {string}
    */
   id() {
@@ -51,4 +51,4 @@ class Item extends Element {
   }
 }
 
-export { Item };
+export { Record };

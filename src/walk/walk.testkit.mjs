@@ -87,7 +87,7 @@ export function makeBlock(parent, rows, metricCount = METRICS) {
 
 /**
  * The blocks a node serves for `zone`: one row per item when the zone holds
- * at most `itemThreshold` points, otherwise one Set row per child character
+ * at most `itemThreshold` points, otherwise one Zone row per child character
  * (metrics rounded to float32 once, as the encoder does).
  */
 export function serve(points, zone, { itemThreshold = 8 } = {}) {

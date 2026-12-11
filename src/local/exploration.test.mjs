@@ -1,19 +1,18 @@
 /**
- * Local.query uses a multi-parent getSets wave when method=getSets.
+ * Local.query reads the zones of every selected parent in one readZones wave.
  */
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { Set } from "../tree/set.js";
-import { Item } from "../tree/item.js";
+import { Zone } from "../tree/zone.js";
 import { query } from "./exploration.js";
-import { ingestChildren, addLocation } from "./observer.js";
+import { addLocation } from "./observer.js";
 
-function makeHarness({ method = "getSets", getSetsImpl, getSetImpl } = {}) {
+function makeHarness({ readZonesImpl } = {}) {
   const nextIndexed = [];
   const loaded = [];
-  const selected = [new Set("demo", "aa", 2), new Set("demo", "ab", 2)];
+  const selected = [new Zone("demo", "aa", 2), new Zone("demo", "ab", 2)];
   const harness = {
     level: 1,
     spaces: {
@@ -35,14 +34,10 @@ function makeHarness({ method = "getSets", getSetsImpl, getSetImpl } = {}) {
     },
     monitoring: { send() {} },
     network: {
-      readOptions: () => ({ method }),
       getConcurrency: () => 4,
-      async getSets(collection, hashes) {
+      async readZones(collection, hashes) {
         assert.equal(collection, "demo");
-        return getSetsImpl(hashes);
-      },
-      async getSet(collection, hash) {
-        return getSetImpl?.(collection, hash) ?? [];
+        return readZonesImpl(hashes);
       },
     },
     current() {
@@ -69,31 +64,22 @@ function makeHarness({ method = "getSets", getSetsImpl, getSetImpl } = {}) {
         },
       };
     },
-    getSet: null,
     addLocation,
-  };
-  harness.getSet = async function (set, addSet) {
-    if (set instanceof Item) {
-      addSet(set);
-      return;
-    }
-    const elements = await this.network.getSet(set.collection(), set.hash());
-    ingestChildren.call(this, set, elements, addSet);
   };
   harness.query = query.bind(harness);
   return { harness, nextIndexed, loaded };
 }
 
-describe("Local.query getSets batch", () => {
-  it("fetches all selected parents in one getSets call", async () => {
+describe("Local.query", () => {
+  it("reads all selected parents in one readZones call", async () => {
     let calls = 0;
-    const childA = new Set("demo", "aaa", 1);
-    const childB = new Set("demo", "abb", 1);
+    const childA = new Zone("demo", "aaa", 1);
+    const childB = new Zone("demo", "abb", 1);
     childA.locate = () => {};
     childB.locate = () => {};
 
     const { harness, nextIndexed } = makeHarness({
-      getSetsImpl(hashes) {
+      readZonesImpl(hashes) {
         calls += 1;
         assert.deepEqual([...hashes].sort(), ["aa", "ab"]);
         return new Map([
@@ -105,30 +91,6 @@ describe("Local.query getSets batch", () => {
 
     await harness.query();
     assert.equal(calls, 1);
-    assert.equal(nextIndexed.length, 2);
-  });
-
-  it("falls back to per-parent getSet when method=getSet", async () => {
-    let getSetCalls = 0;
-    let getSetsCalls = 0;
-    const child = new Set("demo", "aaa", 1);
-    child.locate = () => {};
-
-    const { harness, nextIndexed } = makeHarness({
-      method: "getSet",
-      getSetsImpl() {
-        getSetsCalls += 1;
-        return new Map();
-      },
-      getSetImpl() {
-        getSetCalls += 1;
-        return [child];
-      },
-    });
-
-    await harness.query();
-    assert.equal(getSetsCalls, 0);
-    assert.equal(getSetCalls, 2);
     assert.equal(nextIndexed.length, 2);
   });
 });

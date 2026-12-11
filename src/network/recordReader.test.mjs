@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RecordReader } from "./records.js";
+import { RecordReader } from "./recordReader.js";
 
 test("count=1 remains a branch until an explicit full location and record ID are obtained", async () => {
   const calls = [];

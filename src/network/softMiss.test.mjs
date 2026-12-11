@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as SetEntity } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 import { zoneKey } from "../tree/alphabet.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
@@ -22,19 +22,19 @@ test("direct soft-miss stays uncached until a peer can answer", async () => {
   const calls = { sets: 0 };
 
   const api = {
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(BOOT, [ip], Number(port), ip);
     },
-    async getNeighbors() {
+    async neighbors() {
       return [];
     },
-    async getSets(_protocol, peer, _collection, locations) {
+    async readBlocks(_protocol, peer, _collection, locations) {
       calls.sets += 1;
       if (peer.hash() !== OWNER) {
         return { elements: [], redirects: [], ingress: null };
       }
       return {
-        elements: locations.map((location) => new SetEntity(COLLECTION, `${location}0`, 1, [1])),
+        elements: locations.map((location) => new Zone(COLLECTION, `${location}0`, 1, [1])),
         redirects: [],
         ingress: null,
       };
@@ -43,7 +43,6 @@ test("direct soft-miss stays uncached until a peer can answer", async () => {
 
   const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
     navigation: "direct",
-    method: "getSets",
     meshDiscovery: false,
     refreshTtlMs: 0,
   });
@@ -55,29 +54,29 @@ test("direct soft-miss stays uncached until a peer can answer", async () => {
   }
   assert.equal(net.listPeers().length, 0);
 
-  await assert.rejects(net.getSets(COLLECTION, [ZONE]), { name: "IncompleteReadError" });
+  await assert.rejects(net.readZones(COLLECTION, [ZONE]), { name: "IncompleteReadError" });
   assert.equal(net._cache.size, 0, "soft miss must not permanently cache empty");
 
   // Peer table grows (owner appears).
-  const owner = new Peer(OWNER, { "127.0.0.1": null }, 21001, "127.0.0.1");
+  const owner = new Peer(OWNER, ["127.0.0.1"], 21001, "127.0.0.1");
   net._table.insert(owner.id(), owner);
 
-  const warm = await net.getSets(COLLECTION, [ZONE]);
+  const warm = await net.readZones(COLLECTION, [ZONE]);
   assert.equal(warm.get(ZONE)?.length, 1, "retry after peers appear succeeds");
   assert.ok(calls.sets >= 1, "owner was dialled");
 });
 
 test("a non-empty cached zone is not erased by a later empty wire answer", async () => {
   const api = {
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(BOOT, [ip], Number(port), ip);
     },
-    async getNeighbors() {
+    async neighbors() {
       return [];
     },
-    async getSets(_protocol, _peer, _collection, locations) {
+    async readBlocks(_protocol, _peer, _collection, locations) {
       return {
-        elements: locations.map((location) => new SetEntity(COLLECTION, `${location}0`, 3, [3])),
+        elements: locations.map((location) => new Zone(COLLECTION, `${location}0`, 3, [3])),
         redirects: [],
         ingress: null,
       };
@@ -86,13 +85,12 @@ test("a non-empty cached zone is not erased by a later empty wire answer", async
 
   const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
     navigation: "direct",
-    method: "getSets",
     meshDiscovery: false,
     refreshTtlMs: 0,
   });
   await net.whenReady();
 
-  const warm = await net.getSets(COLLECTION, [ZONE]);
+  const warm = await net.readZones(COLLECTION, [ZONE]);
   assert.equal(warm.get(ZONE)?.length, 1);
   const cacheKey = zoneKey(COLLECTION, ZONE);
   assert.equal(net._cache.get(cacheKey)?.length, 1);
@@ -102,26 +100,25 @@ test("a non-empty cached zone is not erased by a later empty wire answer", async
   assert.equal(net._cache.get(cacheKey)?.length, 1, "warm item payload must stay in RAM");
 
   // Explicit wipe still works.
-  net.clearSetsCache();
+  net.clearCache();
   assert.equal(net._cache.has(cacheKey), false);
 });
 
 test("discoverMesh invalidates cached empties when peers are added", async () => {
   const api = {
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(BOOT, [ip], Number(port), ip);
     },
-    async getNeighbors() {
-      return [new Peer(OWNER, { "127.0.0.1": null }, 21001, "127.0.0.1")];
+    async neighbors() {
+      return [new Peer(OWNER, ["127.0.0.1"], 21001, "127.0.0.1")];
     },
-    async getSets() {
+    async readBlocks() {
       return { elements: [], redirects: [], ingress: null };
     },
   };
 
   const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
     navigation: "direct",
-    method: "getSets",
     meshDiscovery: false,
     refreshTtlMs: 0,
   });
@@ -145,17 +142,17 @@ for (const navigation of ["direct", "ingress"]) {
     test(`${navigation} retains a healthy owner after transient ${failure.code || failure.response.status}`, async () => {
       let unavailable = true;
       const api = {
-        async pingPeer(_protocol, ip, port) {
-          return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+        async ping(_protocol, ip, port) {
+          return new Peer(BOOT, [ip], Number(port), ip);
         },
-        async getNeighbors() {
+        async neighbors() {
           return [];
         },
-        async getSets(_protocol, _peer, _collection, locations) {
+        async readBlocks(_protocol, _peer, _collection, locations) {
           if (unavailable) throw Object.assign(new Error("temporarily busy"), failure);
           return {
             elements: locations.map(
-              (location) => new SetEntity(COLLECTION, location + "0", 7, [70]),
+              (location) => new Zone(COLLECTION, location + "0", 7, [70]),
             ),
             redirects: [],
           };
@@ -166,12 +163,12 @@ for (const navigation of ["direct", "ingress"]) {
         meshDiscovery: false,
       });
       await net.whenReady();
-      await assert.rejects(net.getSets(COLLECTION, [ZONE]));
+      await assert.rejects(net.readZones(COLLECTION, [ZONE]));
       assert.equal(net.listPeers().length, 1);
       assert.equal(net._hintRejected.has(BOOT), false);
       assert.equal(net._cache.has(zoneKey(COLLECTION, ZONE)), false);
       unavailable = false;
-      assert.equal((await net.getSets(COLLECTION, [ZONE])).get(ZONE)[0].count(), 7);
+      assert.equal((await net.readZones(COLLECTION, [ZONE])).get(ZONE)[0].count(), 7);
     });
   }
 }

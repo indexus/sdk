@@ -44,7 +44,7 @@ export function createNearbySearch({ space, network, collection, post }) {
   }
 
   return {
-    /** `drilling`: the heatmap's reads own /sets, the search waits. */
+    /** `drilling`: the heatmap's reads own /blocks, the search waits. */
     async search(payload, { surface, drilling }) {
       const requestId = payload?.requestId;
       const respond = (body) => post({ type: "SEARCH_RESULT", payload: { requestId, ...body } });

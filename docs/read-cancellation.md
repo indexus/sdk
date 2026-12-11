@@ -1,8 +1,10 @@
 # Read lifetime
 
-`Network.getSet`, `getSets` and `getRecords` accept `{signal, timeoutMs}` options.
+`Network.readZones`, `readBlocks`, `readRecords`, `readLocalRecords` and
+`loadRecords` accept `{signal, timeoutMs}` options.
 The default total deadline is 15 seconds, including queueing and redirects.
-The low-level exact-record HTTP request also keeps its 10-second timeout.
+Each HTTP request also keeps its own 15-second timeout (30 seconds for
+`GET /records`).
 
 A shared read owns its transport controller. Each caller joins independently.
 Canceling one caller rejects only that caller; the transport is aborted once

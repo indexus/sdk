@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Node suite of the client read path, in the indexus-perf/1 format (docs/perf.md):
-// /sets decoding (IXB2), Space encode/decode, the cells kernel CPU
+// /blocks decoding (IXB2), Space encode/decode, the cells kernel CPU
 // reference, a MOVE through the walk and a two-field mix. Time per operation
 // and heap allocated by it.
 //

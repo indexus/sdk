@@ -161,7 +161,7 @@ Lower level, `js-indexus-sdk/gpu`: `frameOf(device)`, `createFieldBuffer`,
 
 ### Select and project direct records at known addresses
 
-After reading addresses with `API.getDirectRecords`, an application can select
+After reading addresses with `readLocalRecords`, an application can select
 IDs and numeric metrics locally. For example:
 
 ```js
@@ -173,7 +173,7 @@ const tuples = selectDirectRecords(rows, {
 ```
 
 Each result contains the location, ID, metric 3 and title in that order. Pass
-`includePayloads: true` to `API.getDirectRecords` to load the JSON payload.
+`payloads: true` to `readLocalRecords` to load the JSON payload.
 A payload selector reads one literal top-level key (dots are ordinary characters).
 Missing keys, absent payloads and missing metrics project to `null`. JSON values
 retain their original type. A missing metric fails a numeric membership
@@ -255,13 +255,13 @@ and at most one pass over its tokens per input code point.
 
 `walkLocalChildren` observes the caller's pending peer/address pairs in
 breadth-first order. A transport call is supplied by the application.
-For example, with an `API` instance and a local map of peer IDs:
+For example, with a `Network` and a local map of peer IDs:
 
 ```js
 const initial = { collection, pending: [{peer: "P", location: "@"}, {peer: "Q", location: "@"}] };
 const result = await walkLocalChildren(initial, {
   maxRequests: 4,
-  observe: (id, c, l) => api.getLocalChildren("http", peers.get(id), c, l),
+  observe: (id, c, l) => network.readLocalChildren(peers.get(id), c, l),
 });
 const checkpoint = JSON.stringify(result.state);
 // Pass JSON.parse(checkpoint) to the next invocation.

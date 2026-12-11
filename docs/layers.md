@@ -46,7 +46,7 @@ export class Space;                // coordinates <-> location, bounds, xyz
 export class Spherical, Linear;    // dimensions
 export /* masks, offsets */;
 export /* abelian* */;             // count + metric sums algebra
-export class Item, Set, Collection;
+export class Record, Zone, Collection;
 ```
 
 `LOCATION_ALPHABET` remains exported under its old name from `src/index.js`.
@@ -84,37 +84,40 @@ redirects, transports, the IXB2 decoder. The `Network` class stays here too.
 export const BLOCK_CONTENT_TYPE = "application/vnd.indexus.block";
 export function decodeBlocks(buffer) /* → {blocks: RowsBlock[], redirects: Redirect[]} */;
 export function suffixAt(block, row)  /* → string; for tests and edges only */;
-export function blocksToElements(collection, blocks) /* Item/Set shape for element reads */;
+export function blocksToElements(collection, blocks) /* Record/Zone shape for element reads */;
 ```
 
-`/sets` is read as IXB2 only. An answer whose content type is not
-`BLOCK_CONTENT_TYPE` is a read error. Elements built from blocks carry the
-metrics the former element view carried (2 truncated, 3, 4; nothing at 0
-and 1); the blocks keep every column.
+`/blocks` is read as IXB2 only. An answer whose content type is not
+`BLOCK_CONTENT_TYPE` is a read error. Zones and records built from blocks
+carry the metrics the former element view carried (2 truncated, 3, 4;
+nothing at 0 and 1); the blocks keep every column.
 
-`raw: true` hands the answers over as they arrived, for a caller
-that keeps the blocks in the store:
+`readBlocks` hands the answers over as they arrived, for a caller that keeps
+the blocks in the store; `readZones` builds `Zone`s and `Record`s from the
+same answers:
 
 ```js
-// api: one HTTP answer, always raw
-getSets(protocol, peer, collection, locations)
-  /* → {format: "block", buffer, blocks, redirects, ingress, bytes, rows} */
+// api: one HTTP answer
+readBlocks(protocol, peer, collection, zones, options)
+  /* → {buffer, blocks, redirects, columns, ingress, bytes, wireBytes, rows} */
 // Network: redirects followed, owners remembered, callers merged
-network.getSets(collection, locations, {raw: true})
-  /* → {format: "block", responses: RawAnswer[], empty: string[], unresolved: string[]} */
+network.readBlocks(collection, zones, options)
+  /* → {responses: RawAnswer[], empty: string[], unresolved: string[]} */
+network.readZones(collection, zones, options)
+  /* → Map<zone, (Zone|Record)[]> */
 ```
 
 `buffer` is the whole body alone in its ArrayBuffer (transferable). Every
-read is raw: one pool, one in-flight table. A raw read never enters
-`network._cache`; an element read (no `raw`) builds Items and Sets from the
-same answers once and caches them per zone. `format` is always `"block"`;
-apps still check it. See `src/network/setsRaw.js` and `setsFetch.js`.
+read goes through one pool and one in-flight table. `readBlocks` never enters
+`network._cache`; `readZones` builds its elements from the same answers once
+and caches them per zone. See `src/network/blocks.js`, `zones.js` and
+`blockFetch.js`.
 
-`/records` is asked for as IXRB version 2 (`format=binary`, `src/wire/records.js`);
-a node that answers JSON is read as JSON. Either way records keep the JSON
-answer's shape and a binary record's payload is a `Uint8Array` (a view on
-the body), never a base64 string. Golden file shared with the node:
-`src/api/testdata/records/` (core `indexus/testdata/records`).
+`/records` is read and written in IXRB version 4 (`src/wire/records.js`).
+A binary record's payload is a `Uint8Array` (a view on the body), a JSON
+payload arrives parsed. A delete is a record with `delete: true`. Golden
+files shared with the node: `src/wire/testdata/records/` and
+`src/wire/testdata/peers/` (core `internal/wire/testdata`).
 
 ## 3. store
 
@@ -188,5 +191,5 @@ map.
 
 ## Shared fixtures
 
-`src/wire/testdata/` holds copies of `core/indexus/testdata/sets_block/`.
+`src/wire/testdata/` holds copies of `core/internal/wire/testdata/`.
 Changing one side without the other fails both test suites.

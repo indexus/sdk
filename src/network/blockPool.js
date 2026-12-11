@@ -1,12 +1,13 @@
 import { MAX_READ_LOCATIONS } from "../api/wire.js";
 import { checkRead, canceledRead } from "../utilities/sharedRead.js";
-/**
- * Coalesces concurrent {@code getSets} calls per collection inside one microtask,
- * merges location keys into minimal HTTP payloads, splits oversized unions into chunks,
- * and runs chunks in bounded parallel waves.
- */
+import { mergeRawChunks } from "./helpers.js";
 
-const NativeSet = globalThis.Set;
+/**
+ * Coalesces concurrent block reads per collection inside one microtask,
+ * merges their zones into minimal /blocks requests, splits oversized unions
+ * into chunks, and runs chunks in bounded parallel waves. A reader resolves
+ * with the chunks that carried its zones, merged.
+ */
 
 function chunkArray(arr, chunkSize) {
   const out = [];
@@ -16,16 +17,13 @@ function chunkArray(arr, chunkSize) {
   return out;
 }
 
-export class SetsCoalescePool {
+export class BlockPool {
   /**
    * @param {{
    *   maxChunkSize?: number,
    *   maxParallelChunks?: number,
-   *   fetchChunk: (collection: string, locations: string[], refresh: boolean) => Promise<unknown>,
-   *   finalizeWaiter: (
-   *     collection: string,
-   *     waiter: { partialPrefix: Map<string, unknown>, uniqInput: string[] }
-   *   ) => Map<string, unknown>,
+   *   fetchChunk: (collection: string, locations: string[], refresh: boolean, signal: AbortSignal) =>
+   *     Promise<import("./blocks.js").RawChunk>,
    * }} options
    */
   constructor(options = {}) {
@@ -33,35 +31,26 @@ export class SetsCoalescePool {
     const maxParallel =
       Number(options.maxParallelChunks) > 0 ? Math.floor(options.maxParallelChunks) : 64;
 
-    // Chunk size 1 is intentional for method=getSet (one-location batches).
     this.maxChunkSize = Math.min(MAX_READ_LOCATIONS, Math.max(1, maxChunk));
     this.maxParallelChunks = Math.max(1, maxParallel);
     this.fetchChunk = options.fetchChunk;
-    this.finalizeWaiter = options.finalizeWaiter;
+    if (typeof this.fetchChunk !== "function") throw new Error("BlockPool requires fetchChunk");
 
-    if (typeof this.fetchChunk !== "function") {
-      throw new Error("SetsCoalescePool requires fetchChunk");
-    }
-    if (typeof this.finalizeWaiter !== "function") {
-      throw new Error("SetsCoalescePool requires finalizeWaiter");
-    }
-
-    /** @type {Map<string, { union: InstanceType<typeof NativeSet>, waiters: WaiterEntry[] }>} */
+    /** @type {Map<string, { union: Set<string>, waiters: WaiterEntry[], refresh: boolean }>} */
     this._pending = new Map();
     this._flushScheduled = false;
   }
 
   /**
    * @param {string} collection
-   * @param {Map<string, unknown>} partialPrefix locations already resolved (cache hits)
-   * @param {string[]} uniqInput caller key order / membership
-   * @param {string[]} missingArray locations still needing network (subset of uniqInput)
+   * @param {string[]} locations
    * @param {boolean} [refresh] one refreshing caller upgrades the whole wave:
    *   the union is fetched once, and a fresher answer is never wrong for the
    *   callers that did not ask for it.
-   * @returns {Promise<Map<string, unknown>>}
+   * @param {AbortSignal} [signal]
+   * @returns {Promise<import("./blocks.js").RawChunk>}
    */
-  submit(collection, partialPrefix, uniqInput, missingArray, refresh = false, signal) {
+  submit(collection, locations, refresh = false, signal) {
     try {
       checkRead(signal);
     } catch (error) {
@@ -70,21 +59,16 @@ export class SetsCoalescePool {
     return new Promise((resolve, reject) => {
       let slot = this._pending.get(collection);
       if (!slot) {
-        slot = { union: new NativeSet(), waiters: [], refresh: false };
+        slot = { union: new Set(), waiters: [], refresh: false };
         this._pending.set(collection, slot);
       }
       if (refresh) slot.refresh = true;
-      const missingList = Array.isArray(missingArray) ? missingArray : [];
-      for (let i = 0; i < missingList.length; i++) {
-        slot.union.add(missingList[i]);
-      }
+      for (const location of locations) slot.union.add(location);
 
       const waiter = {
-        partialPrefix,
-        uniqInput,
         // What `fetchChunk` returned for the chunks of this waiter's zones.
         chunks: [],
-        remaining: new NativeSet(missingList),
+        remaining: new Set(locations),
         settled: false,
         resolve,
         reject,
@@ -146,7 +130,7 @@ export class SetsCoalescePool {
 
   /**
    * @param {string} collection
-   * @param {{ union: InstanceType<typeof NativeSet>, waiters: WaiterEntry[], refresh?: boolean }} bucket
+   * @param {{ union: Set<string>, waiters: WaiterEntry[], refresh?: boolean }} bucket
    */
   async _flushCollection(collection, bucket) {
     try {
@@ -160,7 +144,7 @@ export class SetsCoalescePool {
         waiter.cleanup();
         try {
           if (failed) waiter.reject(error);
-          else waiter.resolve(this.finalizeWaiter(collection, waiter));
+          else waiter.resolve(mergeRawChunks(waiter.chunks));
         } catch (err) {
           waiter.reject(err);
         }
@@ -224,4 +208,4 @@ export class SetsCoalescePool {
   }
 }
 
-/** @typedef {{ partialPrefix: Map<string, unknown>, uniqInput: string[], chunks: unknown[], remaining: Set<string>, settled: boolean, resolve: Function, reject: Function }} WaiterEntry */
+/** @typedef {{ chunks: unknown[], remaining: Set<string>, settled: boolean, resolve: Function, reject: Function, cleanup: Function }} WaiterEntry */

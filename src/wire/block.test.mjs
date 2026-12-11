@@ -172,7 +172,7 @@ function edges() {
   return copy.buffer;
 }
 
-test("blocksToElements builds the v1 Item/Set shape", () => {
+test("blocksToElements builds the v1 Record/Zone shape", () => {
   const { blocks } = decodeBlocks(basic());
   const stats = { folded: -1 };
   const elements = blocksToElements("places", blocks, stats);
@@ -181,14 +181,14 @@ test("blocksToElements builds the v1 Item/Set shape", () => {
   assert.deepEqual([...byHash.keys()], ["7", "a", "7a", "_-", "7B", "7C", "7Bxyz"]);
 
   const set = byHash.get("7");
-  assert.equal(set.constructor.name, "Set");
+  assert.equal(set.constructor.name, "Zone");
   assert.equal(set.collection(), "places");
   assert.equal(set.count(), 3);
   assert.deepEqual(set.metrics(), v1View(0, 0, 0));
   assert.deepEqual(byHash.get("7a").metrics(), v1View(7, 0, 0));
 
   const item = byHash.get("a");
-  assert.equal(item.constructor.name, "Item");
+  assert.equal(item.constructor.name, "Record");
   assert.equal(item.count(), 1);
   assert.equal(item.id(), "a");
   assert.deepEqual(item.metrics(), v1View(0, 0, 0));

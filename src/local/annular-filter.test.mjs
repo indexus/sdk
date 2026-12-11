@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readZonesOf } from "./zones.testkit.mjs";
 import {Local} from './index.js';
 import {Collection,Space} from '../tree/index.js';
-import {Item} from '../tree/item.js';
-import {Set as Zone} from '../tree/set.js';
+import {Record} from '../tree/record.js';
+import {Zone} from '../tree/zone.js';
 function fixture({gps=false,projected=false,step=10}={}){
  const definition=gps?[{name:'gps',type:'spherical',args:[-90,90,-180,180]}]:[{name:'value',type:'linear',args:[0,1000]}];
  const name=gps?'AnnularGpsTest01':'AnnularLinear001',collection=new Collection(name,definition);
@@ -11,16 +12,16 @@ function fixture({gps=false,projected=false,step=10}={}){
  const origin=gps?[1,1]:[501],centre=gps?[[1.01,1.01]]:[[507]],hash=space.encode(space.newPoint(centre),1);
  const entries=gps?[["inner",[1.01,1.01]],["eligible",[1.06,1.04]],["outer",[1.2,1.2]]]:[["inner",[502]],["eligible",[507]],["next",[509]],["outer",[513]]];
  const rows=(projected?entries.filter(([id])=>id==='eligible'):entries).map(([id,coordinates])=>{
-  const item=new Item(name,space.encode(space.newPoint([coordinates]),16),[1],id);item._terminal=true;
+  const item=new Record(name,space.encode(space.newPoint([coordinates]),16),[1],id);item._terminal=true;
   assert.ok(item.hash().startsWith(hash));return item;
  });
- const zone=projected?new Item(name,hash,[1],'projection'):new Zone(name,hash,rows.length,[rows.length]);
+ const zone=projected?new Record(name,hash,[1],'projection'):new Zone(name,hash,rows.length,[rows.length]);
  if(projected)zone._terminal=false;
  const emitted=[],reads=[];
- const network={readOptions:()=>({method:'getSet'}),getConcurrency:()=>2,getSet:async(_name,location)=>{
+ const network={getConcurrency:()=>2,readZones:readZonesOf(async(_name,location)=>{
   reads.push(['sets',location]);if(location==='@')return [zone];assert.equal(location,hash);return rows;
- }};
- if(projected)network.getRecords=async(_name,location)=>{reads.push(['records',location]);assert.equal(location,hash);return rows;};
+ })};
+ if(projected)network.loadRecords=async(_name,location)=>{reads.push(['records',location]);assert.equal(location,hash);return rows;};
  const local=new Local({[name]:space},{cap:1,step,origins:{[dimension.name()]:dimension.newPoint(origin)},filters:{[dimension.name()]:dimension.newFilter([5,10],gps?[0,0]:[0])}},{send:items=>emitted.push(...items)},{send(){}},network);
  return {local,emitted,reads,hash,dimension,zone,origin,space};
 }

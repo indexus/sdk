@@ -1,7 +1,7 @@
-// Entities — the vocabulary of go-indexus-core: a Collection holds Sets of
-// Items, each addressed by a location in the Space the collection declares.
-export { Item } from "./tree/item.js";
-export { Set } from "./tree/set.js";
+// Entities — the vocabulary of go-indexus-core: a Collection holds Zones of
+// Records, each addressed by a location in the Space the collection declares.
+export { Record } from "./tree/record.js";
+export { Zone } from "./tree/zone.js";
 export { Collection } from "./tree/collection.js";
 export { Space } from "./tree/space.js";
 export {
@@ -23,14 +23,19 @@ export {
   foldInCellOrder,
 } from "./tree/description.js";
 
-// Read modes. Both go through Network (same getSets / zone-cache code path).
+// Read modes. Both go through Network (same readZones / zone-cache code path).
 // Sharing one live Network+cache only holds when both hold the same instance;
 // dashboard Nearby (main) and Aggregate (worker) each construct their own.
-export { Local } from "./local/index.js"; // Nearby — nearest items, ring by ring
+export { Local } from "./local/index.js"; // Nearby — nearest records, ring by ring
 
 // Networking
 export { Peer } from "./wire/peers.js";
 export { Network } from "./network/index.js";
+
+// Wire
+export { decodeBlocks, BLOCK_CONTENT_TYPE } from "./wire/block.js";
+export { decodeRecords, encodeRecords, RECORDS_CONTENT_TYPE } from "./wire/records.js";
+export { decodePeers, encodePeers } from "./wire/peers.js";
 
 // API
 export { API } from "./api/index.js";

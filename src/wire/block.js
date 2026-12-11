@@ -1,7 +1,7 @@
-// IXB2 `/sets` blocks: core/docs/protocol/wire-block.md. Every column is a
+// IXB2 `/blocks` answers: core/docs/protocol/wire-block.md. Every column is a
 // view on the response buffer, so a block can go to a GPUBuffer as it came.
 
-import { ROUTING_ALPHABET, Item, Set } from "../tree/index.js";
+import { ROUTING_ALPHABET, Record, Zone } from "../tree/index.js";
 
 export const BLOCK_CONTENT_TYPE = "application/vnd.indexus.block";
 
@@ -209,7 +209,7 @@ function v1MetricsAt(metrics, n, metricCount, row) {
 }
 
 /**
- * Transitional: the Item/Set shape the rest of the SDK reads from v1, so the
+ * Transitional: the Record/Zone shape the rest of the SDK reads from v1, so the
  * caches and walks work unchanged until the store keeps blocks (wave 2). This
  * is the only IXB2 function that creates objects per row. Metrics take the v1
  * view (see V1_METRICS).
@@ -220,7 +220,7 @@ function v1MetricsAt(metrics, n, metricCount, row) {
  * @param {string} collection
  * @param {RowsBlock[]} blocks
  * @param {{ folded: number }} [stats] out-param: rows absorbed into another
- * @returns {Array<Item|Set>}
+ * @returns {Array<Record|Zone>}
  */
 export function blocksToElements(collection, blocks, stats = null) {
   /** @type {Map<string, { count: number, metrics: number[] }>} */
@@ -247,8 +247,8 @@ export function blocksToElements(collection, blocks, stats = null) {
   for (const [location, { count, metrics }] of rows) {
     const element =
       count === 1
-        ? new Item(collection, location, metrics, location)
-        : new Set(collection, location, count, metrics);
+        ? new Record(collection, location, metrics, location)
+        : new Zone(collection, location, count, metrics);
     // Like v1: keys are truncated and lost their record IDs, so these are
     // drill proxies, never final records.
     element._terminal = false;

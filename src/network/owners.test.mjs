@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as SetEntity } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const BOOT = "AAAAAAAAAAAAAAAA";
@@ -27,17 +27,17 @@ function stubApi() {
   const calls = { sets: [], redirects: 0 };
   return {
     calls,
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(BOOT, [ip], Number(port), ip);
     },
-    async getNeighbors() {
-      return [new Peer(OWNER, { "127.0.0.1": null }, 21001, "127.0.0.1")];
+    async neighbors() {
+      return [new Peer(OWNER, ["127.0.0.1"], 21001, "127.0.0.1")];
     },
-    async getSets(_protocol, peer, _collection, locations) {
+    async readBlocks(_protocol, peer, _collection, locations) {
       calls.sets.push({ peer: peer.hash(), locations: [...locations] });
       if (peer.hash() === OWNER) {
         return {
-          elements: locations.map((location) => new SetEntity(COLLECTION, `${location}0`, 1, [1])),
+          elements: locations.map((location) => new Zone(COLLECTION, `${location}0`, 1, [1])),
           redirects: [],
           ingress: null,
         };
@@ -60,7 +60,6 @@ function stubApi() {
 async function connected(api) {
   const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
     navigation: "direct",
-    method: "getSets",
     meshDiscovery: false,
     refreshTtlMs: 0,
   });
@@ -72,11 +71,11 @@ test("a zone is re-read straight from the peer that served it", async () => {
   const api = stubApi();
   const net = await connected(api);
 
-  await net.getSets(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
   const firstRedirects = api.calls.redirects;
   assert.equal(firstRedirects, 1, "the cold read has to discover the owner");
 
-  await net.getSets(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
   assert.equal(
     api.calls.redirects,
     firstRedirects,
@@ -90,7 +89,7 @@ test("a zone is re-read straight from the peer that served it", async () => {
 test("a forgotten owner is dropped once it leaves the table", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.getSets(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
   const settledRedirects = api.calls.redirects;
 
   // The owner goes away: the memory must not pin reads to a peer the table no
@@ -100,7 +99,7 @@ test("a forgotten owner is dropped once it leaves the table", async () => {
     if (peer.hash() === OWNER) net._table.remove(peer.id());
   }
 
-  await net.getSets(COLLECTION, [ZONE], { refresh: true, force: true });
+  await net.readZones(COLLECTION, [ZONE], { refresh: true, force: true });
   assert.equal(
     api.calls.redirects,
     settledRedirects + 1,

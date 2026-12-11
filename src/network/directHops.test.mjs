@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as SetEntity } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const BOOT = "AAAAAAAAAAAAAAAA";
@@ -30,16 +30,15 @@ function stubApi({ owners, hosts, alsoServes = {} }) {
   const requests = [];
   return {
     requests,
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(BOOT, [ip], Number(port), ip);
     },
-    async getSets(_protocol, peer, collection, locations, options = {}) {
+    async readBlocks(_protocol, peer, collection, locations, options = {}) {
       const asked = peer.hash();
       requests.push({
         peer: asked,
         locations: [...locations],
-        deep: options.deep !== false,
-        envelope: options.envelope === true,
+        mode: options.mode ?? null,
       });
 
       const elements = [];
@@ -48,7 +47,7 @@ function stubApi({ owners, hosts, alsoServes = {} }) {
         const owner = owners[location];
         const serves = owner === asked || (alsoServes[asked] || []).includes(location);
         if (serves) {
-          elements.push(new SetEntity(collection, `${location}X`, 1, [1]));
+          elements.push(new Zone(collection, `${location}X`, 1, [1]));
         }
         // A node that does not hold the zone names the peer that should.
         if (owner && owner !== asked) {
@@ -63,7 +62,6 @@ function stubApi({ owners, hosts, alsoServes = {} }) {
 async function connected(api) {
   const net = new Network("http", withBlocks(api), [HOST], 4, 100, {
     navigation: "direct",
-    method: "getSets",
     meshDiscovery: false,
     refreshTtlMs: 0,
   });
@@ -83,7 +81,7 @@ test("one answer names several owners and the batch finishes in one more round",
   const net = await connected(api);
   assert.equal(net.listPeers().length, 1, "table starts at the bootstrap node");
 
-  const map = await net.getSets(COLLECTION, ["aa", "ab", "ac", "ad"]);
+  const map = await net.readZones(COLLECTION, ["aa", "ab", "ac", "ad"]);
 
   for (const location of ["aa", "ab", "ac", "ad"]) {
     assert.deepEqual(
@@ -99,8 +97,7 @@ test("one answer names several owners and the batch finishes in one more round",
   assert.deepEqual(api.requests[0], {
     peer: BOOT,
     locations: ["aa", "ab", "ac", "ad"],
-    deep: false,
-    envelope: true,
+    mode: "local",
   });
 
   const second = api.requests.slice(1).sort((a, b) => a.peer.localeCompare(b.peer));
@@ -132,7 +129,7 @@ test("a peer named for a location served in the same answer is still learned", a
   });
   const net = await connected(api);
 
-  const map = await net.getSets(COLLECTION, ["aa", "ab"]);
+  const map = await net.readZones(COLLECTION, ["aa", "ab"]);
   assert.deepEqual(
     map.get("aa")?.map((c) => c.hash()),
     ["aaX"],
@@ -166,7 +163,7 @@ test("a peer this client already failed to reach is not re-pinned by a read", as
   const net = await connected(api);
   net._hintRejected.add(OWNER_1);
 
-  await assert.rejects(net.getSets(COLLECTION, ["aa"]), { name: "IncompleteReadError" });
+  await assert.rejects(net.readZones(COLLECTION, ["aa"]), { name: "IncompleteReadError" });
 
   assert.ok(
     api.requests.every((r) => r.peer !== OWNER_1),

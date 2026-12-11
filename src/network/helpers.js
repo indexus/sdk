@@ -6,12 +6,8 @@ export function normalizeNavigation(value) {
   return value === "direct" ? "direct" : "ingress";
 }
 
-export function normalizeMethod(value) {
-  return value === "getSet" ? "getSet" : "getSets";
-}
-
 // IXB2 metrics of a read: their width, float32 unless float64 is asked for,
-// and optionally the metric positions to send (`/sets?columns=`), as one
+// and optionally the metric positions to send (`/blocks?columns=`), as one
 // string so that it travels with the read: "f32", "f64", "f32;0,13,14".
 export function normalizeMetrics(value) {
   const [width, columns] = String(value ?? "").split(";");
@@ -91,8 +87,8 @@ export function zonesWithRows(blocks) {
 }
 
 /**
- * @param {Array<import("./setsRaw.js").RawChunk | undefined>} chunks
- * @returns {import("./setsRaw.js").RawChunk} each answer once, whatever the number of chunks or
+ * @param {Array<import("./blocks.js").RawChunk | undefined>} chunks
+ * @returns {import("./blocks.js").RawChunk} each answer once, whatever the number of chunks or
  *   reads that carried it
  */
 export function mergeRawChunks(chunks) {

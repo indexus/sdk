@@ -9,7 +9,6 @@ export class GatewaySession {
     request = globalThis.fetch,
     concurrency = 8,
     cacheSize = 20000,
-    contentRecords = false,
   } = {}) {
     if (!origin || typeof request !== "function")
       throw new Error("GatewaySession requires an origin and fetch");
@@ -17,7 +16,6 @@ export class GatewaySession {
     this.request = request.bind(globalThis);
     this.concurrency = concurrency;
     this.cacheSize = cacheSize;
-    this.contentRecords = contentRecords === true;
     this.settings = null;
     this.authentication = null;
     this.connection = null;
@@ -106,7 +104,6 @@ export class GatewaySession {
           this.cacheSize,
           {
             gateway: config.gateway,
-            contentRecords: this.contentRecords,
             seedPeers: [],
             navigation: "direct",
             meshDiscoveryIntervalMs: 10000,

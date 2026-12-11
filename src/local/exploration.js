@@ -1,6 +1,6 @@
 import { checkRead } from "../utilities/sharedRead.js";
 import { State, Monitoring } from "../utilities/monitoring.js";
-import { Item } from "../tree/item.js";
+import { Record } from "../tree/record.js";
 import { asyncPool } from "../utilities/network.js";
 import { ingestChildren } from "./observer.js";
 
@@ -51,7 +51,7 @@ export function prepare() {
       break;
     }
 
-    if (element instanceof Item && element._terminal !== false) {
+    if (element instanceof Record && element._terminal !== false) {
       items++;
     }
 
@@ -84,56 +84,33 @@ export function prepare() {
 }
 
 /**
- * Fetch children for every selected parent.
- *
- * When Network method is `getSets`, warm all parents of a collection in one
- * multi-location wave (same spirit as Grid.prefetchBatchSets), then ingest
- * from the returned map. `getSet` mode keeps per-parent asyncPool.
+ * Fetch children for every selected parent: the records of small elements
+ * one by one, the zones of the others in one read per collection.
  */
 export async function query() {
   const selectedList = this.current().selected.list;
-  // Always allocate the next layer up-front. Empty getSet responses (missing
-  // collection / no children) never call next().indexed.add, and run() would
-  // then level++ into an undefined layer.
+  // Always allocate the next layer up-front. An element without children
+  // never calls next().indexed.add, and run() would then level++ into an
+  // undefined layer.
   this.next();
-
-  const method = this.network?.readOptions?.()?.method ?? "getSets";
-  const useBatch = method === "getSets" && typeof this.network?.getSets === "function";
-
-  if (useBatch) {
-    await queryBatchSets.call(this, selectedList);
-  } else {
-    const process = async (element) => {
-      try {
-        await this.getSet(element, (set) => {
-          this.next().indexed.add(set);
-        });
-        this.monitoring.send(new Monitoring(this.level, State.Loaded, element));
-      } catch (error) {
-        checkRead(this.options?.signal);
-        console.error(`Failed to retrieve set for ${element.collection()}:`, error);
-      }
-    };
-    await asyncPool(this.network.getConcurrency(), selectedList, process);
-  }
-
+  await queryLayer.call(this, selectedList);
   this.current().loaded.concat(selectedList);
   this.current().selected.clear();
 }
 
 /**
- * @param {Array<import("../tree/set.js").Set | import("../tree/item.js").Item>} selectedList
+ * @param {Array<import("../tree/zone.js").Zone | import("../tree/record.js").Record>} selectedList
  */
-async function queryBatchSets(selectedList) {
-  /** @type {Array<import("../tree/item.js").Item>} */
+async function queryLayer(selectedList) {
+  /** @type {Array<import("../tree/record.js").Record>} */
   const items = [];
-  /** @type {Map<string, Array<import("../tree/set.js").Set>>} */
+  /** @type {Map<string, Array<import("../tree/zone.js").Zone>>} */
   const parentsByColl = new Map();
 
   for (const element of selectedList) {
     if (
-      element instanceof Item ||
-      (typeof this.network.getRecords === "function" &&
+      element instanceof Record ||
+      (typeof this.network.loadRecords === "function" &&
         element.count() > 0 &&
         element.count() <= 1000)
     ) {
@@ -149,13 +126,13 @@ async function queryBatchSets(selectedList) {
 
   await asyncPool(this.network.getConcurrency?.() || 4, items, async (item) => {
     try {
-      await this.getSet(item, (set) => {
+      await this.expand(item, (set) => {
         this.next().indexed.add(set);
       });
       this.monitoring.send(new Monitoring(this.level, State.Loaded, item));
     } catch (error) {
       checkRead(this.options?.signal);
-      console.error(`Failed to retrieve set for ${item.collection()}:`, error);
+      console.error(`Failed to expand ${item.collection()}:`, error);
     }
   });
 
@@ -163,10 +140,10 @@ async function queryBatchSets(selectedList) {
     const hashes = parents.map((p) => p.hash());
     let map;
     try {
-      map = await this.network.getSets(collection, hashes, { signal: this.options?.signal });
+      map = await this.network.readZones(collection, hashes, { signal: this.options?.signal });
     } catch (error) {
       checkRead(this.options?.signal);
-      console.error(`Failed to retrieve sets for ${collection}:`, error);
+      console.error(`Failed to read zones of ${collection}:`, error);
       continue;
     }
 
@@ -179,7 +156,7 @@ async function queryBatchSets(selectedList) {
         this.monitoring.send(new Monitoring(this.level, State.Loaded, parent));
       } catch (error) {
         checkRead(this.options?.signal);
-        console.error(`Failed to ingest set for ${parent.collection()}:`, error);
+        console.error(`Failed to ingest zone of ${parent.collection()}:`, error);
       }
     }
   }
@@ -195,7 +172,7 @@ export function stream() {
 
   for (let idx = 0; idx < length; idx++) {
     const element = this.current().selected.at(idx);
-    result.push(element); // Assuming element is an Item
+    result.push(element); // a Record
     this.current().loaded.add(element);
     this.monitoring.send(new Monitoring(this.level, State.Streamed, element));
   }

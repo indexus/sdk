@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as Zone } from "../tree/set.js";
-import { SetsCoalescePool } from "./setsCoalescePool.js";
+import { Zone } from "../tree/zone.js";
+import { BlockPool } from "./blockPool.js";
 import { Throttler } from "./throttler.js";
-import { RecordReader } from "./records.js";
+import { RecordReader } from "./recordReader.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -13,9 +13,9 @@ const cancelError = () => Object.assign(new Error("canceled"), { code: "ERR_CANC
 async function network() {
   const calls = [];
   const api = {
-    pingPeer: async (_p, ip, port) =>
-      new Peer("AAAAAAAAAAAAAAAA", { [ip]: null }, Number(port), ip),
-    getSets(_p, _peer, collection, locations, options) {
+    ping: async (_p, ip, port) =>
+      new Peer("AAAAAAAAAAAAAAAA", [ip], Number(port), ip),
+    readBlocks(_p, _peer, collection, locations, options) {
       return new Promise((resolve, reject) => {
         const call = {
           locations,
@@ -45,8 +45,8 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   const { net, calls } = await network(),
     a = new AbortController(),
     b = new AbortController();
-  const first = net.getSets(collection, ["a"], { signal: a.signal });
-  const second = net.getSets(collection, ["a"], { signal: b.signal });
+  const first = net.readZones(collection, ["a"], { signal: a.signal });
+  const second = net.readZones(collection, ["a"], { signal: b.signal });
   const firstRejected = assert.rejects(first, { code: "ERR_CANCELED" });
   await turn();
   assert.equal(calls.length, 1);
@@ -56,7 +56,7 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   calls[0].resolve();
   assert.equal((await second).get("a").length, 1);
   const c = new AbortController(),
-    last = net.getSets(collection, ["b"], { signal: c.signal });
+    last = net.readZones(collection, ["b"], { signal: c.signal });
   const lastRejected = assert.rejects(last, { code: "ERR_CANCELED" });
   await turn();
   c.abort();
@@ -66,7 +66,7 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   assert.equal(net.listPeers().length, 1);
   assert.equal(net._throttler.activeCount, 0);
   assert.equal(net._inflight.size, 0);
-  const retry = net.getSets(collection, ["b"]);
+  const retry = net.readZones(collection, ["b"]);
   await turn();
   calls[2].resolve();
   assert.equal((await retry).get("b").length, 1);
@@ -76,10 +76,10 @@ test("canceling a queued wire read releases it without calling the peer", async 
   const { net, calls } = await network(),
     a = new AbortController(),
     b = new AbortController();
-  const first = net.getSets(collection, ["a"], { signal: a.signal, method: "getSet" });
+  const first = net.readZones(collection, ["a"], { signal: a.signal });
   const firstRejected = assert.rejects(first, { code: "ERR_CANCELED" });
   await turn();
-  const queued = net.getSets(collection, ["b"], { signal: b.signal, method: "getSet" });
+  const queued = net.readZones(collection, ["b"], { signal: b.signal });
   const queuedRejected = assert.rejects(queued, { code: "ERR_CANCELED" });
   await turn();
   assert.equal(net._throttler.queue.length, 1);
@@ -96,7 +96,7 @@ test("canceling a queued wire read releases it without calling the peer", async 
 
 test("read deadline includes the queue and aborts the transport", async () => {
   const { net, calls } = await network();
-  const read = net.getSets(collection, ["a"], { timeoutMs: 30 });
+  const read = net.readZones(collection, ["a"], { timeoutMs: 30 });
   await assert.rejects(read, { code: "ETIMEDOUT" });
   await turn();
   assert.equal(calls[0].signal.aborted, true);
@@ -105,18 +105,17 @@ test("read deadline includes the queue and aborts the transport", async () => {
 
 test("coalesced wire chunks survive one waiter cancel, then abort when every waiter leaves", async () => {
   let wireSignal;
-  const pool = new SetsCoalescePool({
+  const pool = new BlockPool({
     fetchChunk: (_c, _loc, _r, signal) =>
       new Promise((_resolve, reject) => {
         wireSignal = signal;
         signal.addEventListener("abort", () => reject(cancelError()), { once: true });
       }),
-    finalizeWaiter: () => new Map(),
   });
   const a = new AbortController(),
     b = new AbortController();
-  const first = pool.submit("c", new Map(), ["a"], ["a"], false, a.signal);
-  const second = pool.submit("c", new Map(), ["b"], ["b"], false, b.signal);
+  const first = pool.submit("c", ["a"], false, a.signal);
+  const second = pool.submit("c", ["b"], false, b.signal);
   const rejects = [
     assert.rejects(first, { code: "ERR_CANCELED" }),
     assert.rejects(second, { code: "ERR_CANCELED" }),
@@ -178,12 +177,12 @@ test("clearing queued tasks rejects their callers instead of leaving unresolved 
 
 test("canceling a refresh preserves the previous cached zone", async () => {
   const { net, calls } = await network();
-  const warm = net.getSets(collection, ["a"]);
+  const warm = net.readZones(collection, ["a"]);
   await turn();
   calls[0].resolve();
   await warm;
   const controller = new AbortController();
-  const refresh = net.getSets(collection, ["a"], {
+  const refresh = net.readZones(collection, ["a"], {
     refresh: true,
     force: true,
     signal: controller.signal,
@@ -193,7 +192,7 @@ test("canceling a refresh preserves the previous cached zone", async () => {
   controller.abort();
   await rejected;
   await turn();
-  const result = await net.getSets(collection, ["a"]);
+  const result = await net.readZones(collection, ["a"]);
   assert.equal(result.get("a").length, 1);
   assert.equal(calls.length, 2, "warm result remains usable without another request");
 });
@@ -201,13 +200,12 @@ test("canceling a refresh preserves the previous cached zone", async () => {
 test("a coalesced read canceled before flushing never calls the transport", async () => {
   let calls = 0;
   const controller = new AbortController();
-  const pool = new SetsCoalescePool({
+  const pool = new BlockPool({
     fetchChunk: async () => {
       calls++;
     },
-    finalizeWaiter: () => new Map(),
   });
-  const pending = pool.submit("c", new Map(), ["a"], ["a"], false, controller.signal);
+  const pending = pool.submit("c", ["a"], false, controller.signal);
   const rejected = assert.rejects(pending, { code: "ERR_CANCELED" });
   controller.abort();
   await rejected;

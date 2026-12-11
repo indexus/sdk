@@ -14,19 +14,19 @@ import {
   abelianSum,
   abelianTotal,
 } from "./abelian.js";
-import { Item } from "./item.js";
-import { Set } from "./set.js";
+import { Record } from "./record.js";
+import { Zone } from "./zone.js";
 
 describe("abelian readers", () => {
   it("reads cube cells, Sets and Items alike", () => {
     assert.equal(abelianCount({ count: 3 }), 3);
     assert.equal(abelianCount({ _count: 4 }), 4);
-    assert.equal(abelianCount(new Set("col", "AB", 5, [1])), 5);
+    assert.equal(abelianCount(new Zone("col", "AB", 5, [1])), 5);
     assert.equal(abelianCount(null), 0);
 
     assert.deepEqual(abelianMetrics({ metrics: [1, 2] }), [1, 2]);
     assert.deepEqual(abelianMetrics({ _metrics: [3] }), [3]);
-    assert.deepEqual(abelianMetrics(new Set("col", "AB", 5, [7])), [7]);
+    assert.deepEqual(abelianMetrics(new Zone("col", "AB", 5, [7])), [7]);
     assert.deepEqual(abelianMetrics(null), []);
   });
 });
@@ -51,7 +51,7 @@ describe("abelianEqual", () => {
     );
   });
 
-  it("accepts Set-style _count/_metrics", () => {
+  it("accepts Zone-style _count/_metrics", () => {
     assert.equal(
       abelianEqual({ _count: 2, _metrics: [10, 20] }, { count: 2, metrics: [10, 20] }),
       true,
@@ -79,8 +79,8 @@ describe("abelianCountEqual", () => {
     assert.equal(abelianCountEqual({ count: 3, metrics: [] }, { count: 4, metrics: [] }), false);
   });
 
-  it("reads Set-style _count", () => {
-    assert.equal(abelianCountEqual({ _count: 2 }, new Set("col", "AB", 2, [9])), true);
+  it("reads Zone-style _count", () => {
+    assert.equal(abelianCountEqual({ _count: 2 }, new Zone("col", "AB", 2, [9])), true);
   });
 
   it("treats nullish as unequal unless both nullish", () => {
@@ -129,16 +129,16 @@ describe("abelianSubtract", () => {
 describe("abelianTotal", () => {
   it("sums Sets and Items of mixed metric width", () => {
     const total = abelianTotal([
-      new Set("col", "AB", 3, [10, 1]),
-      new Set("col", "AC", 2, [20]),
-      new Item("col", "ABx", [5, 2, 7]),
+      new Zone("col", "AB", 3, [10, 1]),
+      new Zone("col", "AC", 2, [20]),
+      new Record("col", "ABx", [5, 2, 7]),
     ]);
     assert.equal(total.count, 6);
     assert.deepEqual(total.metrics, [35, 3, 7]);
   });
 
   it("never aliases a child metrics vector", () => {
-    const child = new Set("col", "AB", 1, [4]);
+    const child = new Zone("col", "AB", 1, [4]);
     const total = abelianTotal([child]);
     total.metrics[0] = 99;
     assert.deepEqual(child.metrics(), [4]);

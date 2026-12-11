@@ -1,29 +1,11 @@
 // Read options, activity and counters.
 
-import { SetsCoalescePool } from "./setsCoalescePool.js";
-import { mergeRawChunks } from "./helpers.js";
-
-/** The coalesce pool: one batch of zones per tick, its answers handed back raw. */
-export function _makeSetsPool() {
-  const chunkSize = this._readMethod === "getSet" ? 1 : this._setsPoolCfg.setsMaxChunkSize;
-  return new SetsCoalescePool({
-    maxChunkSize: chunkSize,
-    maxParallelChunks: this._setsPoolCfg.setsMaxParallelChunks,
-    fetchChunk: (coll, locs, refresh, signal) =>
-      this._fetchSetsChunk(coll, locs, refresh, { signal }),
-    finalizeWaiter: (_coll, waiter) => mergeRawChunks(waiter.chunks),
-  });
-}
-
 /**
  * Shared Nearby/Aggregate read configuration.
- * @returns {{ navigation: ReadNavigation, method: ReadMethod }}
+ * @returns {{ navigation: ReadNavigation }}
  */
 export function readOptions() {
-  return {
-    navigation: this._readNavigation,
-    method: this._readMethod,
-  };
+  return { navigation: this._readNavigation };
 }
 
 export function setActivityHandler(handler) {
@@ -45,7 +27,6 @@ export function readMetrics() {
     cacheCapacity: this._cacheSize,
     inflightZones: this._inflight.size,
     navigation: this._readNavigation,
-    method: this._readMethod,
     refreshTtlMs: this._refreshTtlMs,
   });
 }

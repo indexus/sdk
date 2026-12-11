@@ -26,7 +26,7 @@ export function _emitActivity(phase, peer, meta) {
   const hash = meta.hash ?? (peer ? peer.hash() : null);
   const host = meta.host ?? (ip != null ? `${ip}|${port}` : null);
 
-  if (meta.method === "getSets") {
+  if (meta.method === "readBlocks") {
     const locs = meta.locations ?? (meta.location ? [meta.location] : []);
     if (phase === "start") {
       this._metrics.onRequestStart({
@@ -50,8 +50,8 @@ export function _emitActivity(phase, peer, meta) {
       // emitting per response put a main-thread React render on every
       // request and that is what made panning stutter.
     }
-    if (debugEnabled("sets")) {
-      debugLog("sets", phase === "start" ? "wire request" : "wire response", {
+    if (debugEnabled("blocks")) {
+      debugLog("blocks", phase === "start" ? "wire request" : "wire response", {
         peer: hash,
         host,
         locations: locs,

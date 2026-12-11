@@ -1,10 +1,10 @@
 import { Layer } from "./layer.js";
 import { Monitoring, State } from "../utilities/monitoring.js";
 
-import { Set } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 
 import { run, prepare, query, stream } from "./exploration.js";
-import { getSet, addLocation } from "./observer.js";
+import { expand, addLocation } from "./observer.js";
 import { ROOT } from "../tree/alphabet.js";
 
 class Local {
@@ -19,7 +19,7 @@ class Local {
     this.network = network;
 
     for (const [key, space] of Object.entries(this.spaces)) {
-      const element = new Set(key, ROOT, 0);
+      const element = new Zone(key, ROOT, 0);
 
       // The root spans the whole collection. Its distance seeds the search
       // radius; it is not a record distance to apply the user's filter to.
@@ -77,7 +77,7 @@ Local.prototype.run = run;
 Local.prototype.prepare = prepare;
 Local.prototype.query = query;
 Local.prototype.stream = stream;
-Local.prototype.getSet = getSet;
+Local.prototype.expand = expand;
 Local.prototype.addLocation = addLocation;
 
 export { Local };

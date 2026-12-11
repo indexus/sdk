@@ -2,7 +2,6 @@
 
 import { parent, zoneKey } from "../tree/alphabet.js";
 import { putLru, touchLru } from "../utilities/lru.js";
-import { now } from "./helpers.js";
 
 /**
  * LRU bump for an existing cache entry; undefined if absent.
@@ -19,7 +18,7 @@ export function _touchCacheEntry(cacheKey) {
  *   Refuse to replace a non-empty cached zone with `[]`. Redirect loops /
  *   thin-table misses otherwise erase item values from RAM while the zone
  *   key appears to still exist. Explicit Clear cache still wipes via
- *   `clearSetsCache`.
+ *   `clearCache`.
  */
 export function _putCacheChildren(cacheKey, bucket) {
   const next = Array.isArray(bucket) ? bucket : [];
@@ -50,10 +49,10 @@ export function _refreshWithinTtl(cacheKey, now) {
 }
 
 /**
- * Drop cached empty `/sets` answers. Used when the peer table grows so
- * soft-misses from an incomplete table can be retried.
+ * Drop cached empty zones. Used when the peer table grows so soft-misses from
+ * an incomplete table can be retried.
  */
-export function _invalidateEmptySetsCache() {
+export function _forgetEmptyZones() {
   for (const [key, value] of this._cache) {
     if (!Array.isArray(value) || value.length > 0) continue;
     this._cache.delete(key);
@@ -73,11 +72,6 @@ export function _anyCached(collection, locations) {
 }
 
 /**
- * Drop a single cached `/sets` entry so the next getSets refetches.
- * @param {string} collection
- * @param {string} location
- */
-/**
  * Forget what this session cached for a zone it just wrote and for every
  * zone above it: their counts and sums include the write. Records cached for
  * those zones go too. A read already on the wire may still bring back the
@@ -91,6 +85,7 @@ export function invalidateWrite(collection, location) {
   this._records?.forget(collection, location);
 }
 
+/** Drop one cached zone, so the next read goes to the wire. */
 export function invalidate(collection, location) {
   if (collection == null || location == null) return;
   const key = zoneKey(collection, location);
@@ -99,15 +94,15 @@ export function invalidate(collection, location) {
 }
 
 /**
- * Wipe the client `/sets` answer cache so the next getSet(s) hit the wire.
+ * Wipe the zone cache so the next reads hit the wire.
  * Does not remount peers or drop the Network — use for A/B of direct vs
  * ingress / gateway routing without a full Data Refresh.
  *
  * @param {{ owners?: boolean, metrics?: boolean }} [opts]
  *   `owners` (default true) also drops remembered zone→peer pins so direct
- *   re-learns owners via IXS1. `metrics` (default false) resets ReadMetrics.
+ *   re-learns owners from redirects. `metrics` (default false) resets ReadMetrics.
  */
-export function clearSetsCache(opts = {}) {
+export function clearCache(opts = {}) {
   const clearOwners = opts.owners !== false;
   const resetMetrics = opts.metrics === true;
   this._cache.clear();

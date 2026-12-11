@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RecordReader } from "../network/records.js";
+import { RecordReader } from "../network/recordReader.js";
 import { numericFacet } from "./facets.js";
 
 test("a client follows children and recomposes its records after transport closes", async () => {

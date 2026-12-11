@@ -96,11 +96,12 @@ A full native array sort is sufficient when the whole ordered list is needed.
 
 ## Discover children observed by one peer
 
-`await api.getLocalChildren("http", peer, collection, location, options)`
-requests the direct child addresses known to the selected peer. Use `@` for
-the root. The result carries `{ children, complete: false }`, including when
-the list is empty. Other peers can hold additional descendants. A failed
-request propagates to the caller.
+`await network.readLocalChildren(peer, collection, zone, options)` reads
+`GET /children` on the selected peer: the direct child addresses it holds.
+Use `@` for the root. The result carries `{ children, complete }`; `complete`
+is the peer's `X-Indexus-Children-Complete` header, and is `false` when other
+peers can hold additional descendants. A failed request propagates to the
+caller.
 
 ## Search client documents by field
 
@@ -242,7 +243,7 @@ Input list depth determines which candidates can appear.
 | `src/react/index.js` | `js-indexus-sdk/react`: `useHeatmap` (the heat pipeline as a hook; `useGridWorker` is its deprecated former name) |
 | `src/local` | `Local`: nearest records, ring by ring |
 | `src/runtime` | Thread-local factories, `GatewaySession` |
-| `src/*/testdata` | Golden files shared with the node (`core/indexus/testdata`) |
+| `src/*/testdata` | Golden files shared with the node (`core/internal/wire/testdata`) |
 | `scripts/perf` | Benchmarks in the `indexus-perf/1` format ([docs/perf.md](docs/perf.md)) |
 | `scripts/gpu-check` | Pages that run the kernels on a real GPU against their emulation |
 | `perf/baseline` | Reference results of the Node suite |
@@ -292,13 +293,14 @@ is published separately under CC BY 4.0.
 ### Peer-local reads
 
 Set `navigation: "direct"` in the last options argument to `Network` when the
-client should follow ownership hints itself. Direct `getSet` and `getSets`
-ask for local summaries with `deep=false`. A client refresh reads the latest
-available summary on that peer. A summary can lag recent writes.
+client should follow ownership hints itself. Direct `readZones` and
+`readBlocks` ask `/blocks` for local summaries with `mode=local`. A client
+refresh reads the latest available summary on that peer. A summary can lag
+recent writes.
 
-Use `network.getPointRecords(collection, location, limit)` for documents at
+Use `network.readLocalRecords(collection, zone, limit)` for documents at
 one exact address, including at an interior node of the tree. The SDK remembers
-which peer answered and follows ownership hints if the data moves. In direct
-sessions, `getRecords` visits descendant addresses client-side. A refused or
+which peer answered and follows the owner a `409` names if the data moves. In
+direct sessions, `loadRecords` visits descendant addresses client-side. A refused or
 unavailable point read remains an error. A successful empty reply means the
 peer held the address and its snapshot contained no live records there.

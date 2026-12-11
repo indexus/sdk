@@ -1,4 +1,4 @@
-// What a Set and an Item share: where a read placed them relative to its
+// What a Zone and a Record share: where a read placed them relative to its
 // origin. Local fills it (observer.js) and sorts by distance().
 class Element {
   /**

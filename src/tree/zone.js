@@ -1,6 +1,6 @@
 import { Element } from "./element.js";
 
-class Set extends Element {
+class Zone extends Element {
   constructor(collection, hash, count, metrics) {
     super();
 
@@ -27,7 +27,7 @@ class Set extends Element {
   }
 
   /**
-   * Returns the count of items associated with this element.
+   * Returns the count of records below with this element.
    * @returns {number}
    */
   count() {
@@ -43,4 +43,4 @@ class Set extends Element {
   }
 }
 
-export { Set };
+export { Zone };

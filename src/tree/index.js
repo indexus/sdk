@@ -17,8 +17,8 @@ export { Spherical } from "./spherical.js";
 export { Linear } from "./linear.js";
 export { Mask } from "./mask.js";
 export { Offset } from "./offset.js";
-export { Item } from "./item.js";
-export { Set } from "./set.js";
+export { Record } from "./record.js";
+export { Zone } from "./zone.js";
 export { Collection } from "./collection.js";
 export * from "./abelian.js";
 export {

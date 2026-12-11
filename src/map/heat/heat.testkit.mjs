@@ -8,7 +8,7 @@ import { once } from "node:events";
 import { MessageChannel } from "node:worker_threads";
 import { readFileSync } from "node:fs";
 
-import { getSets as wireGetSets } from "../../api/getSets.js";
+import { readBlocks as wireReadBlocks } from "../../api/blocks.js";
 import { Peer } from "../../wire/peers.js";
 import { BLOCK_CONTENT_TYPE, suffixAt } from "../../wire/block.js";
 import { Collection, Space, ROOT } from "../../tree/index.js";
@@ -59,7 +59,7 @@ function network(node) {
     peers: [node.host],
     concurrency: 4,
     cacheSize: 100,
-    setsPool: { meshDiscovery: false },
+    readOptions: { meshDiscovery: false },
   };
 }
 
@@ -79,7 +79,7 @@ function section(block) {
 }
 
 /**
- * A node holding `points` (mutable: `node.points = …`). Every `/sets` is
+ * A node holding `points` (mutable: `node.points = …`). Every `/blocks` is
  * logged as its list of locations. `node.delayMs` slows answers down,
  * `node.v1 = true` makes it an older node.
  */
@@ -87,7 +87,7 @@ export async function startNode(points, { itemThreshold = 8 } = {}) {
   const node = { points, delayMs: 0, v1: false, requests: [], aborted: 0, columnsAsked: [] };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://node");
-    const locations = url.searchParams.get("location").split(",");
+    const locations = url.searchParams.get("zone").split(",");
     node.requests.push(locations);
     let closed = false;
     // The answer's socket closed before it was written: the reader went away.
@@ -125,16 +125,16 @@ export async function startNode(points, { itemThreshold = 8 } = {}) {
   return node;
 }
 
-/** The real `/sets` call; the peer is named without a ping. */
+/** The real `/blocks` call; the peer is named without a ping. */
 export function apiFor(node) {
   return {
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(NAME, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(NAME, [ip], Number(port), ip);
     },
-    async getNeighbors() {
+    async neighbors() {
       return [];
     },
-    getSets: wireGetSets,
+    readBlocks: wireReadBlocks,
   };
 }
 

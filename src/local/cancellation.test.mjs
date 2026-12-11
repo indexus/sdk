@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getSet } from "./observer.js";
+import { expand } from "./observer.js";
 import { run } from "./exploration.js";
-import { Set as Zone } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 
 for (const records of [false, true])
   test(`Local ${records ? "record" : "zone"} reads carry cancellation and never ingest canceled data`, async () => {
@@ -14,9 +14,9 @@ for (const records of [false, true])
         resolve = yes;
       });
     };
-    const network = records ? { getRecords: read } : { getSet: read };
+    const network = records ? { loadRecords: read } : { readZones: read };
     const context = { options: { signal: controller.signal }, network };
-    const promise = getSet.call(context, new Zone("demo", "a", 3, [3]), () =>
+    const promise = expand.call(context, new Zone("demo", "a", 3, [3]), () =>
       assert.fail("canceled result was ingested"),
     );
     const rejected = assert.rejects(promise, { code: "ERR_CANCELED" });

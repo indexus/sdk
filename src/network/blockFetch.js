@@ -1,18 +1,10 @@
-// Ask the ingress or a peer, and follow a redirect.
+// One wave of /blocks: ask the ingress, or ask the owners and follow redirects.
 
 import { Peer } from "../wire/peers.js";
-import { blocksToElements } from "../wire/block.js";
 import { zoneKey, zoneKeyID, parent, ROOT } from "../tree/alphabet.js";
-import { abelianTotal } from "../tree/abelian.js";
-import { debugEnabled, debugLog, signed } from "../utilities/debug.js";
+import { debugEnabled, debugLog } from "../utilities/debug.js";
 import { checkRead } from "../utilities/sharedRead.js";
-import {
-  normalizeNavigation,
-  normalizeMetrics,
-  transientReadFailure,
-  zonesWithRows,
-  mergeRawChunks,
-} from "./helpers.js";
+import { normalizeNavigation, normalizeMetrics, transientReadFailure, zonesWithRows } from "./helpers.js";
 
 /**
  * Publish one read wave as the in-flight owner of every zone it covers, so
@@ -42,27 +34,27 @@ export function _trackInflight(collection, locations, read, refresh) {
 }
 
 /**
- * Single `/sets` wave for one chunk of parent locations (after cache filtering).
+ * One `/blocks` wave for one chunk of zones (after cache filtering).
  * @param {string} collection
  * @param {string[]} locations
  * @param {boolean} [refresh] - ask the node past its own cache too. Dropping
  *   our cache alone only re-reads the same stale answer.
  * @param {{ navigation?: ReadNavigation, metrics?: "f32" | "f64", signal?: AbortSignal }} [options]
- * @returns {Promise<import("./setsRaw.js").RawChunk>}
+ * @returns {Promise<import("./blocks.js").RawChunk>}
  */
-export async function _fetchSetsChunk(collection, locations, refresh = false, options = {}) {
+export async function _fetchBlocks(collection, locations, refresh = false, options = {}) {
   checkRead(options.signal);
   this._maybeDiscoverMesh();
   const navigation = normalizeNavigation(options.navigation ?? this._readNavigation);
   const metrics = normalizeMetrics(options.metrics ?? this._readMetrics);
-  const fetch = navigation === "direct" ? this._fetchSetsDirect : this._fetchSetsIngress;
+  const fetch = navigation === "direct" ? this._fetchDirect : this._fetchIngress;
   return fetch.call(this, collection, locations.slice(), refresh, options.signal, metrics);
 }
 
 /**
  * Sticky client-key ingress, deep=true, routing-key header + hint adoption.
  */
-export async function _fetchSetsIngress(
+export async function _fetchIngress(
   collection,
   stillMissing,
   refresh = false,
@@ -89,9 +81,9 @@ export async function _fetchSetsIngress(
     try {
       const answer = await this._enqueueWire(
         peer,
-        "getSets",
+        "readBlocks",
         () =>
-          this._api.getSets(
+          this._api.readBlocks(
             this._protocol,
             peer,
             collection,
@@ -100,7 +92,6 @@ export async function _fetchSetsIngress(
               signal,
               deep: true,
               refresh,
-              envelope: false,
               routingKey: this._routingKey,
               metrics,
             }),
@@ -135,12 +126,12 @@ export async function _fetchSetsIngress(
       }
       this._notifyPeers();
       console.warn(
-        `Failed to get sets via peer ${peer.hash()}${
+        `Failed to read blocks via peer ${peer.hash()}${
           status === null ? " (unreachable)" : ` (HTTP ${status})`
         }. Retrying with a different peer...`,
       );
-      if (debugEnabled("sets")) {
-        debugLog("sets", "peer dropped for this read", {
+      if (debugEnabled("blocks")) {
+        debugLog("blocks", "peer dropped for this read", {
           peer: peer.hash(),
           status,
           blacklisted: status === null,
@@ -153,18 +144,18 @@ export async function _fetchSetsIngress(
 
       attempts--;
       if (attempts === 0) {
-        throw new Error("Failed to retrieve sets after multiple attempts.");
+        throw new Error("Failed to read blocks after multiple attempts.");
       }
     }
   }
 }
 
 /**
- * Client-managed ownership following: deep=false, IXS1 redirects, regroup by
+ * Client-managed ownership following: mode=local, redirects, regroup by
  * owner, parent-key peer fallback, bounded via. Never relies on server-side
  * inter-node deep reads.
  */
-export async function _fetchSetsDirect(collection, stillMissing, _refresh, signal, metrics) {
+export async function _fetchDirect(collection, stillMissing, _refresh, signal, metrics) {
   await this.whenReady();
   if (!this.ingressPeer()) {
     await this.discoverPeers();
@@ -184,7 +175,7 @@ export async function _fetchSetsDirect(collection, stillMissing, _refresh, signa
     });
   }
 
-  /** @type {import("./setsRaw.js").RawChunk} */
+  /** @type {import("./blocks.js").RawChunk} */
   const out = { responses: [], empty: [] };
   const maxRounds = Math.max(8, this._attempts * stillMissing.length);
   for (let round = 0; round < maxRounds && pending.size > 0; round++) {
@@ -232,14 +223,14 @@ export async function _fetchSetsDirect(collection, stillMissing, _refresh, signa
     );
   }
 
-  // Leftovers that never found a peer stay uncached so a later getSets
+  // Leftovers that never found a peer stay uncached so a later read
   // retries after mesh discovery. Definitive empties (wire answer + no
   // redirect all the way to ROOT) are already cached inside _directRound.
   return out;
 }
 
 /**
- * Fold the peers a `/sets` answer named into the routing table, then say which
+ * Fold the peers a `/blocks` answer named into the routing table, then say which
  * one to ask per location.
  *
  * A batch spans zones, so one answer can name several owners at once — that is
@@ -273,7 +264,7 @@ export function _foldRedirects(redirects) {
     let peer = byName.get(name);
     if (!peer) {
       try {
-        peer = new Peer(name, { [ip]: null }, port, ip);
+        peer = new Peer(name, [ip], port, ip);
       } catch {
         continue;
       }
@@ -285,10 +276,10 @@ export function _foldRedirects(redirects) {
 
   if (added > 0) {
     // One notify per answer, not per location: a wide batch names many owners.
-    this._invalidateEmptySetsCache();
+    this._forgetEmptyZones();
     this._notifyPeers();
-    if (debugEnabled("sets")) {
-      debugLog("sets", "table learned owners from a read", {
+    if (debugEnabled("blocks")) {
+      debugLog("blocks", "table learned owners from a read", {
         added,
         named: byName.size,
         locations: byLocation.size,
@@ -302,7 +293,7 @@ export function _foldRedirects(redirects) {
  * @param {string} collection
  * @param {{ peer: import("../wire/peers.js").Peer, locations: string[], via: string[], metrics?: "f32" | "f64" }} group
  * @param {Map<string, { via: Set<string>, probe: string, peer: import("../wire/peers.js").Peer | null }>} pending
- * @param {import("./setsRaw.js").RawChunk} out takes the answers that carry
+ * @param {import("./blocks.js").RawChunk} out takes the answers that carry
  *   rows, and the zones found empty
  */
 export async function _directRound(collection, group, pending, signal, out) {
@@ -310,21 +301,14 @@ export async function _directRound(collection, group, pending, signal, out) {
   try {
     const answer = await this._enqueueWire(
       peer,
-      "getSets",
+      "readBlocks",
       () =>
-        this._api.getSets(
+        this._api.readBlocks(
           this._protocol,
           peer,
           collection,
           locations,
-          this._wireOpts({
-            signal,
-            deep: false,
-            readMode: "local",
-            envelope: true,
-            via,
-            metrics,
-          }),
+          this._wireOpts({ signal, mode: "local", via, metrics }),
         ),
       {
         collection,
@@ -370,8 +354,8 @@ export async function _directRound(collection, group, pending, signal, out) {
         }
         state.peer = next;
         this._metrics.onRedirectFollow();
-        if (debugEnabled("sets")) {
-          debugLog("sets", "direct redirect follow", {
+        if (debugEnabled("blocks")) {
+          debugLog("blocks", "direct redirect follow", {
             location,
             from: peer.hash(),
             to: next.hash(),
@@ -409,8 +393,8 @@ export async function _directRound(collection, group, pending, signal, out) {
       state.via.add(peer.hash());
       state.peer = null;
     }
-    if (debugEnabled("sets")) {
-      debugLog("sets", "direct read failed", {
+    if (debugEnabled("blocks")) {
+      debugLog("blocks", "direct read failed", {
         peer: peer.hash(),
         status,
         locations: locations.length,
@@ -421,138 +405,17 @@ export async function _directRound(collection, group, pending, signal, out) {
 }
 
 /**
- * @param {string} collection
- * @param {{ partialPrefix: Map<string, any[]>, uniqInput: string[] }} waiter
- */
-export function _finalizeSetsWaiter(collection, waiter) {
-  const out = new Map(waiter.partialPrefix);
-  for (const location of waiter.uniqInput) {
-    if (out.has(location)) continue;
-    const cached = location ? this._touchCacheEntry(zoneKey(collection, location)) : null;
-    if (!Array.isArray(cached)) {
-      const error = new Error(`Read unavailable for ${collection}/${location}`);
-      error.name = "IncompleteReadError";
-      error.collection = collection;
-      error.location = location;
-      throw error;
-    }
-    out.set(location, cached);
-  }
-  return out;
-}
-
-/**
  * Run one read wave for zones that are neither cached nor in flight.
  * @param {string} collection
  * @param {string[]} locations
  * @param {boolean} refresh
- * @param {{ navigation: ReadNavigation, method: ReadMethod, overridesSession: boolean, metrics?: "f32" | "f64", signal?: AbortSignal }} config
- * @returns {Promise<import("./setsRaw.js").RawChunk>}
+ * @param {{ navigation: ReadNavigation, overridesSession: boolean, metrics?: string, signal?: AbortSignal }} config
+ * @returns {Promise<import("./blocks.js").RawChunk>}
  */
-export async function _runSetsWave(collection, locations, refresh, config) {
-  const { navigation, method, overridesSession, signal, metrics } = config;
+export function _runWave(collection, locations, refresh, config) {
+  const { navigation, overridesSession, signal, metrics } = config;
   checkRead(signal);
-  const options = { navigation, signal, metrics };
-  if (method !== "getSet") {
-    if (overridesSession) return this._fetchSetsChunk(collection, locations, refresh, options);
-    return this._setsPool.submit(collection, new Map(), locations, locations, refresh, signal);
-  }
-  const parallel = Math.min(this._setsPoolCfg.setsMaxParallelChunks, locations.length);
-  const chunks = [];
-  for (let i = 0; i < locations.length; i += parallel) {
-    const wave = locations.slice(i, i + parallel);
-    const read = (location) => this._fetchSetsChunk(collection, [location], refresh, options);
-    chunks.push(...(await Promise.all(wave.map(read))));
-  }
-  return mergeRawChunks(chunks);
-}
-
-/**
- * Element reads (`getSets` without `raw`): the cache takes the zones of
- * `zones` that the answers settled, as Items and Sets (wire/block.js
- * blocksToElements). A zone with rows takes its children, an empty one [],
- * an unresolved one nothing. The elements of an answer are built once,
- * whatever the number of callers that share it.
- * @param {string} collection
- * @param {string[]} zones
- * @param {import("./setsRaw.js").RawChunk} chunk
- * @param {boolean} refresh
- */
-export function _storeElements(collection, zones, chunk, refresh) {
-  const wanted = new Set(zones);
-  for (const response of chunk.responses) {
-    let byParent = this._elements.get(response);
-    if (!byParent) {
-      const elements = blocksToElements(collection, response.blocks);
-      byParent = distributeElementsByParent(response.asked ?? zones, elements);
-      this._elements.set(response, byParent);
-    }
-    for (const zone of zonesWithRows(response.blocks)) {
-      if (!wanted.has(zone)) continue;
-      this._storeZone(collection, zone, byParent.get(zone) ?? [], refresh);
-      wanted.delete(zone);
-    }
-  }
-  for (const zone of chunk.empty) {
-    if (wanted.has(zone)) this._storeZone(collection, zone, [], refresh);
-  }
-}
-
-/** Caches one zone's children; on a refresh, counts how much its mass moved. */
-export function _storeZone(collection, location, bucket, refresh) {
-  const cacheKey = zoneKey(collection, location);
-  const before = this._cache.get(cacheKey);
-  // Skip "was: 0" noise from cold fills / prior invalidate — only report a
-  // real move when we had a previous cached answer.
-  if (refresh && before !== undefined) {
-    const was = abelianTotal(before).count;
-    const now = abelianTotal(bucket).count;
-    if (now !== was) {
-      this._metrics.onZoneDelta(location, now - was);
-      if (debugEnabled("refresh")) {
-        debugLog("refresh", "zone moved", { location, was, now, delta: signed(now - was) });
-      }
-    }
-  }
-  this._putCacheChildren(cacheKey, bucket);
-}
-
-/**
- * Splits a merged /sets payload into per-parent buckets using longest-prefix match.
- * Skip falsy parents (e.g. avoid assigning everything under "").
- *
- * Root (`@`) is special: child hashes are bare prefixes (`7`, `a`, …) and do
- * **not** start with `@`. Always match non-root parents first (longest prefix),
- * then fall back to `@` for anything still unclaimed.
- */
-function distributeElementsByParent(parentLocations, elements) {
-  const uniq = [...new Set(parentLocations)].filter(Boolean);
-  const nonRoot = uniq.filter((p) => p !== "@").sort((a, b) => b.length - a.length);
-  const hasRoot = uniq.includes("@");
-  /** @type {Map<string, Array<import("../tree/item.js").Item | import("../tree/set.js").Set>>} */
-  const map = new Map();
-  for (let i = 0; i < uniq.length; i++) {
-    map.set(uniq[i], []);
-  }
-
-  for (let e = 0; e < elements.length; e++) {
-    const el = elements[e];
-    const h = el.hash();
-    if (!h || h === "@") continue;
-
-    let assigned = false;
-    for (let p = 0; p < nonRoot.length; p++) {
-      const parent = nonRoot[p];
-      if (h.length > parent.length && h.startsWith(parent)) {
-        map.get(parent).push(el);
-        assigned = true;
-        break;
-      }
-    }
-    if (!assigned && hasRoot) {
-      map.get("@").push(el);
-    }
-  }
-
-  return map;
+  // A per-call override cannot merge with the session's batch.
+  if (overridesSession) return this._fetchBlocks(collection, locations, refresh, { navigation, signal, metrics });
+  return this._blockPool.submit(collection, locations, refresh, signal);
 }

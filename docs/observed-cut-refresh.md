@@ -1,13 +1,14 @@
 # Recheck local subtree content on demand
 
-`api.getLocalFingerprint(protocol, peer, collection, location, options)` probes
-one peer and address. The response includes its opaque subtree fingerprint,
-disk observation guard and raw content monoid. An inconclusive local read
-returns all three as null. Every response has `complete: false`. A subtree
+`network.readLocalFingerprint(peer, collection, zone, options)` probes one
+peer and address with `GET /fingerprint` (104 bytes). The result is
+`{ fingerprint, guard, monoid }`: the opaque subtree fingerprint, the disk
+observation guard and the raw content monoid. An inconclusive local read
+returns all three as null. A subtree
 covers its direct rows and descendants. The same content on a different peer
 belongs to a different observation.
 
-`api.refreshObservedCut(protocol, peer, collection, locations, options)` compares
+`network.refreshObservedCut(peer, collection, locations, options)` compares
 a fixed list of disjoint subtree locations on that peer. The first probe addresses their
 nearest common ancestor. For `["aa0", "aa1"]` it starts at `aa`. A single
 leaf uses its own address, including when initializing a fingerprint-only
@@ -25,13 +26,13 @@ const options = {
   concurrency: 4,
   viewKey: "direct-payloads-v1",
   load: (location, { signal }) =>
-    api.getDirectRecords("http", peer, collection, location, 100, { includePayloads: true, signal }),
+    api.readLocalRecords("http", peer, collection, location, 100, { payloads: true, signal }),
 };
 const cut = ["aa", "bb"];
 let baseline = null;
 let data = new Map();
 async function refresh() {
-  const result = await api.refreshObservedCut("http", peer, collection, cut, { ...options, baseline });
+  const result = await network.refreshObservedCut(peer, collection, cut, { ...options, baseline });
   if (result.accepted) {
     const next = new Map(data);
     for (const {location, value} of result.loads) next.set(location, value);

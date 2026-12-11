@@ -84,7 +84,7 @@ export function createHeatWorker(env) {
   let pendingMove = null;
   let lastMoveAt = -Infinity;
   let moveId = 0;
-  /** Metric positions read (`/sets?columns=`), null for all; a swap re-reads the zones held. */
+  /** Metric positions read (`/blocks?columns=`), null for all; a swap re-reads the zones held. */
   let columns = null;
   /** The pipeline's number of the last SET_COLUMNS, sent back with each plan. */
   let columnsVersion = 0;
@@ -158,8 +158,7 @@ export function createHeatWorker(env) {
   async function read(zones, { refresh = false, signal, unchanged = false } = {}) {
     const asked = columns;
     const metrics = metricsOption("f32", asked);
-    const answer = await network.getSets(collection, zones, {
-      raw: true,
+    const answer = await network.readBlocks(collection, zones, {
       refresh,
       signal,
       metrics,
@@ -535,7 +534,7 @@ export function createHeatWorker(env) {
     clearTimeout(reconcileTimer);
     reconcileTimer = setTimeout(() => {
       reconcileTimer = null;
-      // The camera and its reads own /sets: wait for them.
+      // The camera and its reads own /blocks: wait for them.
       const busy = inflight.size > 0 || now() - lastMoveAt < RECONCILE_DEBOUNCE_MS;
       if (busy) scheduleReconcile(RECONCILE_IDLE_MS);
       else void reconcile(false);
@@ -574,8 +573,8 @@ export function createHeatWorker(env) {
     // description once the network is up (null: every column a sum).
     kinds = Array.isArray(payload.kinds) ? payload.kinds.slice() : null;
     index = createZoneIndex(space, { kinds });
-    const { protocol, peers, concurrency, cacheSize, setsPool = {} } = payload.network;
-    network = new Network(protocol, api, peers, concurrency, cacheSize, setsPool);
+    const { protocol, peers, concurrency, cacheSize, readOptions: reads = {} } = payload.network;
+    network = new Network(protocol, api, peers, concurrency, cacheSize, reads);
     const context = { space, index, network, collection, options, post };
     pointOverlay = createPointOverlay({ ...context, onRead: scheduleRefresh });
     nearby = createNearbySearch(context);
@@ -716,7 +715,7 @@ export function createHeatWorker(env) {
     const view = segments(bounds);
     const zones = coverZones(space, view, maxZones);
     const metrics = metricsOption("f32", wanted);
-    const answer = await network.getSets(collection, zones, { raw: true, metrics });
+    const answer = await network.readBlocks(collection, zones, { metrics });
     const blocks = answer.responses.flatMap((response) => response.blocks);
     return { ...blockSums(space, blocks, view, kinds), zones: zones.length };
   }
@@ -786,8 +785,8 @@ export function createHeatWorker(env) {
         }
         case "RECONCILE":
           return await reconcile(true);
-        case "CLEAR_SETS_CACHE":
-          network?.clearSetsCache({
+        case "CLEAR_CACHE":
+          network?.clearCache({
             owners: payload?.owners !== false,
             metrics: payload?.metrics === true,
           });

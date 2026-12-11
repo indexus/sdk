@@ -1,5 +1,5 @@
 /**
- * The (count, metrics) mass a Set carries — go-indexus-core domain.Abelian.
+ * The (count, metrics) mass a Zone carries — go-indexus-core domain.Abelian.
  *
  * Expressed as functions over raw values rather than a class: cells are plain
  * objects with `count` and `metrics`, and Sets/Items expose the same mass

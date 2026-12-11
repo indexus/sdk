@@ -1,5 +1,5 @@
 /**
- * Rolling client-side counters for the `/sets` read path.
+ * Rolling client-side counters for the `/blocks` read path.
  * Snapshotted by Aggregate into the Metrics side tab.
  */
 
@@ -12,11 +12,11 @@ export class ReadMetrics {
 
   reset() {
     this.startedAt = Date.now();
-    /** Wire HTTP getSets calls (start). */
+    /** Wire HTTP readBlocks calls (start). */
     this.requests = 0;
-    /** getSets calls that finished ok. */
+    /** readBlocks calls that finished ok. */
     this.responsesOk = 0;
-    /** getSets calls that failed. */
+    /** readBlocks calls that failed. */
     this.responsesErr = 0;
     /** Parent locations asked for on the wire (sum). */
     this.locationsRequested = 0;
@@ -26,7 +26,7 @@ export class ReadMetrics {
     this.ttlHits = 0;
     /** Callers that joined an in-flight wave instead of opening a new one. */
     this.coalescedJoins = 0;
-    /** IXS1 redirects received. */
+    /** Redirects received. */
     this.redirects = 0;
     /** Redirect hops actually followed to another peer. */
     this.redirectFollows = 0;
@@ -38,16 +38,16 @@ export class ReadMetrics {
     this.lastDelta = 0;
     this.lastDeltaLocation = null;
     this.lastDeltaAt = 0;
-    /** Distinct peers that served at least one getSets. */
+    /** Distinct peers that served at least one readBlocks. */
     this.peersTouched = new Set();
-    /** In-flight getSets right now. */
+    /** In-flight readBlocks right now. */
     this.inFlight = 0;
     /** Ring buffer of recent ok latencies (ms). */
     this._latencies = [];
     this.lastLatencyMs = 0;
     this.latencySum = 0;
     this.latencyCount = 0;
-    /** Payload accounting — `/sets` answers are binary frames, not JSON. */
+    /** Payload accounting — `/blocks` answers are binary frames, not JSON. */
     this.bytesTotal = 0;
     this.bytesCount = 0;
     this.lastBytes = 0;
@@ -57,7 +57,7 @@ export class ReadMetrics {
     this.wireBytesCount = 0;
     /** Decoded size of the answers counted in wireBytesTotal, for the ratio. */
     this.wireDecodedTotal = 0;
-    /** Decoded rows (Set/Item blocks) carried by those payloads. */
+    /** Decoded rows (Zone/Record rows) carried by those payloads. */
     this.rowsTotal = 0;
   }
 
@@ -133,7 +133,7 @@ export class ReadMetrics {
   }
 
   /**
-   * One `/sets` answer off the wire. `bytes` is the decoded frame; `wireBytes`
+   * One `/blocks` answer off the wire. `bytes` is the decoded frame; `wireBytes`
    * is what the link carried, and is only known for unchunked answers.
    * @param {{ bytes?: number, wireBytes?: number, rows?: number }} payload
    */

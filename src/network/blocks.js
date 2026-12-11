@@ -1,22 +1,15 @@
-// Children of many zones as the IXB2 answers themselves: the one read path.
+// The children of zones as the IXB2 answers themselves: the one read path.
 // The network follows redirects, remembers owners and merges concurrent
-// callers. A raw caller (the heat worker) keeps the blocks; an element read
-// (getSets without raw) turns its zones into Items and Sets for `_cache`.
+// callers. A block reader (the heat worker) keeps the blocks; readZones turns
+// them into Zones and Records for `_cache`.
 
 import { zoneKey } from "../tree/alphabet.js";
 import { SharedRead, checkRead } from "../utilities/sharedRead.js";
-import {
-  normalizeNavigation,
-  normalizeMethod,
-  normalizeMetrics,
-  zonesWithRows,
-  mergeRawChunks,
-} from "./helpers.js";
+import { normalizeNavigation, normalizeMetrics, zonesWithRows, mergeRawChunks } from "./helpers.js";
 
 /**
- * One `/sets` answer to a raw read.
+ * One `/blocks` answer.
  * @typedef {{
- *   format: "block",
  *   buffer: ArrayBuffer,
  *   blocks: import("../wire/block.js").RowsBlock[],
  *   redirects: import("../wire/block.js").Redirect[],
@@ -26,32 +19,35 @@ import {
  */
 
 /**
- * `getSets(collection, locations, {raw: true})`.
- *
  * A zone comes back in one of three states: rows in a block of `responses`
  * (`block.parent`, "" for the root), `empty` (a node answered without rows),
  * or `unresolved` (no peer could be asked, or its read failed: ask again
  * later). An answer is a whole response, so it can carry zones of other
  * callers merged in the same batch; two callers of one zone share the same
- * `buffer`, and transferring it detaches it for both. `format` is always
- * "block" (IXB2), kept for the callers that check it.
+ * `buffer`, and transferring it detaches it for both.
  *
  * @param {string} collection
  * @param {string[]} locations
- * @param {object} [options] as `getSets`
- * @returns {Promise<{ format: "block", responses: RawAnswer[], empty: string[], unresolved: string[] }>}
+ * @param {{
+ *   refresh?: boolean,
+ *   navigation?: ReadNavigation,
+ *   metrics?: string,
+ *   signal?: AbortSignal,
+ *   timeoutMs?: number,
+ * }} [options] `metrics`: "f32", "f64", or with the columns to send, "f32;0,13,14"
+ * @returns {Promise<{ responses: RawAnswer[], empty: string[], unresolved: string[] }>}
  */
-export async function _getSetsRaw(collection, locations, options = {}) {
+export async function readBlocks(collection, locations, options = {}) {
+  checkRead(options.signal);
   const wanted = Array.isArray(locations)
     ? [...new Set(locations.map((location) => String(location)))].filter(Boolean)
     : [];
   if (wanted.length === 0) {
-    return { format: "block", responses: [], empty: [], unresolved: [] };
+    return { responses: [], empty: [], unresolved: [] };
   }
 
   const refresh = options.refresh === true;
   const navigation = normalizeNavigation(options.navigation ?? this._readNavigation);
-  const method = normalizeMethod(options.method ?? this._readMethod);
   const metrics = normalizeMetrics(options.metrics ?? this._readMetrics);
 
   // reads of other columns are other answers: they never join one another
@@ -69,20 +65,9 @@ export async function _getSetsRaw(collection, locations, options = {}) {
   }
 
   if (toFetch.length > 0) {
-    // As for elements: a per-call override cannot merge with the session's batch.
-    const overridesSession =
-      navigation !== this._readNavigation ||
-      method !== this._readMethod ||
-      metrics !== this._readMetrics;
+    const overridesSession = navigation !== this._readNavigation || metrics !== this._readMetrics;
     const wave = new SharedRead(
-      (signal) =>
-        this._runSetsWave(collection, toFetch, refresh, {
-          signal,
-          navigation,
-          method,
-          overridesSession,
-          metrics,
-        }),
+      (signal) => this._runWave(collection, toFetch, refresh, { signal, navigation, overridesSession, metrics }),
       options.timeoutMs ?? 15000,
     );
     this._trackInflight(inflightKey, toFetch, wave, refresh);
@@ -95,7 +80,7 @@ export async function _getSetsRaw(collection, locations, options = {}) {
     .filter((outcome) => outcome.status === "fulfilled")
     .map((outcome) => outcome.value);
   const failure = settled.find((outcome) => outcome.status === "rejected");
-  // Like the element read: one failed wave does not hide what the others brought.
+  // One failed wave does not hide what the others brought.
   if (failure && chunks.length === 0) throw failure.reason;
 
   const { responses, empty } = mergeRawChunks(chunks);
@@ -105,7 +90,6 @@ export async function _getSetsRaw(collection, locations, options = {}) {
     for (const zone of zonesWithRows(response.blocks)) resolved.add(zone);
   }
   return {
-    format: "block",
     responses,
     empty: empty.filter((location) => asked.has(location)),
     unresolved: wanted.filter((location) => !resolved.has(location)),

@@ -527,7 +527,7 @@ export function createHeatmapPipeline({
       redraw();
     },
     /**
-     * The metric positions the worker reads (`/sets?columns=`); null for all.
+     * The metric positions the worker reads (`/blocks?columns=`); null for all.
      * The heat rules then name positions in this list. The zones held are
      * read again with the new columns before the next plan. With `rules`
      * ({heat, previousHeat}), those replace the rules with the first plan of
@@ -581,8 +581,8 @@ export function createHeatmapPipeline({
       repaint();
     },
     requestReconcile: () => post("RECONCILE"),
-    clearSetsCache: (opts = {}) =>
-      post("CLEAR_SETS_CACHE", { owners: opts.owners !== false, metrics: opts.metrics === true }),
+    clearCache: (opts = {}) =>
+      post("CLEAR_CACHE", { owners: opts.owners !== false, metrics: opts.metrics === true }),
     onDeviceLost: () => deviceLost(),
     onDeviceRestored: ({ device: next }) => gpuPlan.attach(next),
     debugHeatmap,

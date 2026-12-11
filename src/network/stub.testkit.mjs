@@ -1,5 +1,5 @@
-// Network tests describe a node's answer as Items and Sets. The network reads
-// IXB2 only, so `withBlocks(api)` wraps a stub API whose getSets returns
+// Network tests describe a node's answer as Records and Zones. The network reads
+// IXB2 only, so `withBlocks(api)` wraps a stub API whose readBlocks returns
 // `{elements, redirects, ingress}` and encodes that answer as IXB2: each
 // element goes to the asked zone that is its longest prefix (the root holds
 // the rest), rows grouped by key length. Elements read back carry the v1
@@ -7,6 +7,7 @@
 import { ROOT } from "../tree/alphabet.js";
 import { decodeBlocks } from "../wire/block.js";
 import { encodeBlocks } from "../store/testkit.mjs";
+import { Network } from "./index.js";
 
 function parentOf(hash, zones) {
   let best = null;
@@ -43,17 +44,31 @@ export function asBlocks(answer, zones) {
   const buffer = encodeBlocks(blocks, { redirects });
   const decoded = decodeBlocks(buffer);
   const rows = decoded.blocks.reduce((sum, block) => sum + block.n, 0);
-  return { format: "block", buffer, ...decoded, ingress: answer.ingress ?? null, rows };
+  return { buffer, ...decoded, ingress: answer.ingress ?? null, rows };
 }
 
 /** Makes a stub API's element answers IXB2 answers. Returns the same object. */
 export function withBlocks(api) {
-  if (!api?.getSets || api.getSets.blocks) return api;
-  const getSets = api.getSets.bind(api);
-  api.getSets = async (protocol, peer, collection, locations, options) => {
-    const answer = await getSets(protocol, peer, collection, locations, options);
+  if (!api?.readBlocks || api.readBlocks.blocks) return api;
+  const readBlocks = api.readBlocks.bind(api);
+  api.readBlocks = async (protocol, peer, collection, locations, options) => {
+    const answer = await readBlocks(protocol, peer, collection, locations, options);
     return answer?.blocks ? answer : asBlocks(answer, locations);
   };
-  api.getSets.blocks = true;
+  api.readBlocks.blocks = true;
   return api;
+}
+
+/**
+ * A Network whose wire calls go straight to `api`, with no peer table, queue
+ * or ping: enough for the reads addressed to one explicit peer.
+ */
+export function directNetwork(api) {
+  return Object.assign(Object.create(Network.prototype), {
+    _api: api,
+    _protocol: "http",
+    _gateway: null,
+    _enqueueWire: (_peer, _method, run) => run(),
+    _wireOpts: (options) => options,
+  });
 }

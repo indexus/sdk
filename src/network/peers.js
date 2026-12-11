@@ -39,7 +39,7 @@ export function listPeers() {
 /**
  * Remove one contact from this client's routing table and refuse hints for it
  * for the rest of the session. This is deliberately stronger than a transient
- * remove: discovery and IXS1 answers would otherwise put it straight back.
+ * remove: discovery and redirects would otherwise put it straight back.
  * @param {string} hash
  * @returns {boolean} true when the table contained the peer
  */
@@ -72,7 +72,7 @@ export function _notifyPeers() {
   }
 }
 
-// Opportunistic ingress from `/sets` response headers, so a client follows
+// Opportunistic ingress from `/blocks` response headers, so a client follows
 // mesh growth without discovery pings. Only strictly closer peers are
 // adopted: the server ranks against its own table, and trusting it blindly
 // would bounce the ingress back and forth.
@@ -84,7 +84,7 @@ export function _adoptIngressHint(hint) {
   if (current && current.hash() === hint.name) return;
 
   try {
-    const next = new Peer(hint.name, { [hint.ip]: null }, hint.port, hint.ip);
+    const next = new Peer(hint.name, [hint.ip], hint.port, hint.ip);
     if (current) {
       const currentBits = commonPrefixBits(current.id(), this._routingKey);
       const nextBits = commonPrefixBits(next.id(), this._routingKey);
@@ -123,7 +123,7 @@ export function _insertPeer(contact, known) {
         ? contact
         : new Peer(
             contact.name ?? contact.hash,
-            contact.ips ?? { [contact.ip]: null },
+            contact.ips ?? [contact.ip],
             Number(contact.port),
             contact.ip,
           );
@@ -141,7 +141,7 @@ export function _insertPeer(contact, known) {
 }
 
 /**
- * A node buckets `/neighbors` against its own peer ids, so an origin of any
+ * A node buckets `/peers?near` against its own peer ids, so an origin of any
  * other width falls outside every bucket and the answer comes back empty.
  * The session key is wider than a peer id: cut it to the width of the peer
  * being asked.
@@ -160,14 +160,14 @@ export function _discoveryOrigin(peer) {
  * @returns {Promise<number>} peers added
  */
 export async function discoverMesh(from = null) {
-  if (typeof this._api.getNeighbors !== "function") return 0;
+  if (typeof this._api.neighbors !== "function") return 0;
   const peer = from ?? this.ingressPeer();
   if (!peer) return 0;
 
   let contacts;
   try {
-    contacts = await this._enqueueWire(peer, "getNeighbors", () =>
-      this._api.getNeighbors(this._protocol, peer, this._discoveryOrigin(peer), this._wireOpts()),
+    contacts = await this._enqueueWire(peer, "neighbors", () =>
+      this._api.neighbors(this._protocol, peer, this._discoveryOrigin(peer), this._wireOpts()),
     );
   } catch {
     // Discovery is opportunistic: a node that cannot answer is still a
@@ -184,15 +184,12 @@ export async function discoverMesh(from = null) {
   if (added > 0) {
     // Soft-miss empties from an incomplete peer table must not stick after
     // we learn new owners — otherwise direct never recovers without Clear cache.
-    this._invalidateEmptySetsCache();
+    this._forgetEmptyZones();
     this._notifyPeers();
   }
   return added;
 }
 
-/**
- * Refresh the node table at most once per interval, off the read path.
- */
 /**
  * A direct read on a thin table (fewer than two peers) asks for neighbors
  * first, but at most once per `_thinDiscoveryMs` (a minute by default): on a
@@ -234,12 +231,12 @@ export function _maybeDiscoverMesh() {
  */
 export async function _pingHost(host) {
   const [ip, port] = host.split("|");
-  const meta = { method: "pingPeer", host, ip, port: Number(port) };
+  const meta = { method: "ping", host, ip, port: Number(port) };
   const started = now();
 
   this._emitActivity("start", null, meta);
   try {
-    const peer = await this._api.pingPeer(this._protocol, ip, port, this._wireOpts());
+    const peer = await this._api.ping(this._protocol, ip, port, this._wireOpts());
     this._emitActivity("end", peer, { ...meta, ok: true, ms: now() - started });
     return peer;
   } catch {
@@ -265,7 +262,7 @@ export async function discoverPeers() {
   if (seeded > 0) this._notifyPeers();
 
   const pings = this._hosts.map((host) =>
-    this._throttler.enqueue(`pingPeer:${host}`, () => this._pingHost(host)),
+    this._throttler.enqueue(`ping:${host}`, () => this._pingHost(host)),
   );
   const peers = (await Promise.all(pings)).filter(Boolean);
 

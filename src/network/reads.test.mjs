@@ -1,6 +1,6 @@
 /**
- * Nearby (Local → getSet/getSets) and Aggregate (Grid → getSets) share the same
- * Network *code path*: one `/sets` wire format and zone-cache implementation.
+ * Nearby (Local) and Aggregate (Grid) share the same Network *code path*:
+ * readZones, one `/blocks` wire format and one zone cache.
  * A single live Network+cache is shared only when both hold the same instance.
  */
 
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as SetEntity } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 import { ROOT } from "../tree/alphabet.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
@@ -23,16 +23,16 @@ function stubApi(childrenByLocation) {
   return {
     requests,
     refreshes,
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(NODE, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(NODE, [ip], Number(port), ip);
     },
-    async getSets(_protocol, _peer, collection, locations, options = {}) {
+    async readBlocks(_protocol, _peer, collection, locations, options = {}) {
       requests.push([...locations]);
       refreshes.push(options.refresh === true);
       const elements = [];
       for (const location of locations) {
         for (const child of childrenByLocation[location] ?? []) {
-          elements.push(new SetEntity(collection, child, 1, [1]));
+          elements.push(new Zone(collection, child, 1, [1]));
         }
       }
       return { elements, ingress: null };
@@ -52,11 +52,11 @@ test("a Nearby read is served by the zone an Aggregate drill already pulled", as
   const api = stubApi({ aa: ["aaX", "aaY"], ab: ["abX"] });
   const net = await connected(api);
 
-  await net.getSets("demo", ["aa", "ab"]);
+  await net.readZones("demo", ["aa", "ab"]);
   assert.equal(api.requests.length, 1);
 
-  assert.deepEqual(locationsOf(await net.getSet("demo", "aa")), ["aaX", "aaY"]);
-  assert.deepEqual(locationsOf(await net.getSet("demo", "ab")), ["abX"]);
+  assert.deepEqual(locationsOf((await net.readZones("demo", ["aa"])).get("aa")), ["aaX", "aaY"]);
+  assert.deepEqual(locationsOf((await net.readZones("demo", ["ab"])).get("ab")), ["abX"]);
   assert.equal(api.requests.length, 1, "the shared cache answered both");
 });
 
@@ -64,10 +64,10 @@ test("an Aggregate drill is served by the zone a Nearby read already pulled", as
   const api = stubApi({ [ROOT]: ["a", "b"] });
   const net = await connected(api);
 
-  assert.deepEqual(locationsOf(await net.getSet("demo", ROOT)), ["a", "b"]);
+  assert.deepEqual(locationsOf((await net.readZones("demo", [ROOT])).get(ROOT)), ["a", "b"]);
   assert.equal(api.requests.length, 1);
 
-  const drilled = await net.getSets("demo", [ROOT]);
+  const drilled = await net.readZones("demo", [ROOT]);
   assert.deepEqual(locationsOf(drilled.get(ROOT)), ["a", "b"]);
   assert.equal(api.requests.length, 1);
 });
@@ -77,11 +77,11 @@ test("concurrent reads of both modes merge into one round-trip", async () => {
   const net = await connected(api);
 
   const [nearby, aggregate] = await Promise.all([
-    net.getSet("demo", "aa"),
-    net.getSets("demo", ["ab", "ac"]),
+    net.readZones("demo", ["aa"]),
+    net.readZones("demo", ["ab", "ac"]),
   ]);
 
-  assert.deepEqual(locationsOf(nearby), ["aaX"]);
+  assert.deepEqual(locationsOf(nearby.get("aa")), ["aaX"]);
   assert.deepEqual(locationsOf(aggregate.get("ab")), ["abX"]);
   assert.equal(api.requests.length, 1);
   assert.deepEqual(api.requests[0], ["aa", "ab", "ac"]);
@@ -91,10 +91,10 @@ test("invalidate puts one zone back on the wire, and only that one", async () =>
   const api = stubApi({ aa: ["aaX"], ab: ["abX"] });
   const net = await connected(api);
 
-  await net.getSets("demo", ["aa", "ab"]);
+  await net.readZones("demo", ["aa", "ab"]);
   net.invalidate("demo", "aa");
 
-  await net.getSets("demo", ["aa", "ab"]);
+  await net.readZones("demo", ["aa", "ab"]);
   assert.equal(api.requests.length, 2);
   assert.deepEqual(api.requests[1], ["aa"]);
 });
@@ -108,13 +108,13 @@ test("a refreshing read goes back on the wire and says so", async () => {
   const api = stubApi({ aa: ["aaX"] });
   const net = await connected(api, { refreshTtlMs: 0 });
 
-  await net.getSets("demo", ["aa"]);
+  await net.readZones("demo", ["aa"]);
   assert.deepEqual(api.refreshes, [false]);
 
-  await net.getSets("demo", ["aa"]);
+  await net.readZones("demo", ["aa"]);
   assert.equal(api.requests.length, 1, "a plain read is still served locally");
 
-  await net.getSets("demo", ["aa"], { refresh: true });
+  await net.readZones("demo", ["aa"], { refresh: true });
   assert.equal(api.requests.length, 2, "refresh ignores the local cache");
   assert.deepEqual(api.refreshes, [false, true], "and asks the node to do the same");
 });
@@ -123,7 +123,7 @@ test("one refreshing caller upgrades the wave it is coalesced into", async () =>
   const api = stubApi({ aa: ["aaX"], ab: ["abX"] });
   const net = await connected(api);
 
-  await Promise.all([net.getSets("demo", ["aa"]), net.getSets("demo", ["ab"], { refresh: true })]);
+  await Promise.all([net.readZones("demo", ["aa"]), net.readZones("demo", ["ab"], { refresh: true })]);
 
   assert.equal(api.requests.length, 1, "both callers shared one round-trip");
   assert.deepEqual(api.refreshes, [true], "the fresher requirement won");
@@ -133,15 +133,15 @@ test("a zone nobody serves reads as empty, not as a missing key", async () => {
   const api = stubApi({});
   const net = await connected(api);
 
-  assert.deepEqual(await net.getSet("demo", "zz"), []);
+  assert.deepEqual((await net.readZones("demo", ["zz"])).get("zz"), []);
 });
 
 test("a mesh where no host answers leaves the table empty rather than throwing", async () => {
   const api = {
-    async pingPeer() {
+    async ping() {
       throw new Error("connection refused");
     },
-    async getSets() {
+    async readBlocks() {
       assert.fail("no peer should have been dialled");
     },
   };
@@ -150,5 +150,5 @@ test("a mesh where no host answers leaves the table empty rather than throwing",
   await net.whenReady();
   assert.deepEqual(net.listPeers(), []);
 
-  await assert.rejects(net.getSets("demo", ["aa"]), /bootstrap hosts/);
+  await assert.rejects(net.readZones("demo", ["aa"]), /bootstrap hosts/);
 });

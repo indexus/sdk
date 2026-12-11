@@ -22,16 +22,13 @@ forward reads. The Docker gateway exposes the sample in read-only mode.
 INDEXUS_GATEWAY=http://127.0.0.1:5174 node --input-type=module <<'JS'
 import { GatewaySession } from "js-indexus-sdk";
 
-const session = new GatewaySession({
-  origin: process.env.INDEXUS_GATEWAY,
-  contentRecords: true,
-});
+const session = new GatewaySession({ origin: process.env.INDEXUS_GATEWAY });
 const network = await session.network();
 const collection = "DvFMV2020idx0001";
-const root = await network.getSets(collection, ["@"], { raw: true });
+const root = await network.readBlocks(collection, ["@"]);
 if (root.unresolved.length) throw new Error("Sales summary unavailable");
 
-const records = await network.getContentRecords(collection, "@", 100);
+const records = await network.readRecords(collection, "@", 100);
 console.log("DVF sale records:", records.length);
 JS
 ```
@@ -80,30 +77,26 @@ another field: [compose.md](compose.md).
 `node scripts/perf/compare.mjs perf/baseline/node.json out.json`:
 [perf.md](perf.md).
 
-### Read a zone already held in a peer's cache
-
-`await network.getCachedZone(collection, prefix, { maxAgeMs: 5000 })` probes
-one peer and returns `{ set, observedAt }` or `null` if its local cache lacks
-a recent entry. The timestamp describes when that peer obtained the result.
-A cached zone can lag writes. A cold miss leaves the work of populating a
-zone to the application. Errors, including an older peer's HTTP 404, propagate
-to the caller. This call requires a peer or gateway serving `/set/cached`.
+### Read the records one peer holds
 
 To read live record IDs and their numeric columns at one exact location on a
 peer selected by the client, use the bounded direct read:
 
 ```js
-const rows = await api.getDirectRecords("http", peer, collection, location, 1000);
+const rows = await network.readLocalRecords(collection, zone, 1000);
 ```
+
+It is `GET /records?mode=local`, answered in IXRB.
 
 An empty array covers only that address. Children can still hold records.
 HTTP 409 reports a peer without write authority for the address; 503 reports
-unavailable authority and 413 an exceeded budget. Errors leave the client's
-pending location unresolved. The API issues one request without following a
-redirect. Different calls may observe different revisions.
+unavailable authority and 413 an exceeded budget. The network asks the owner
+a 409 names (`X-Indexus-Owner`) once, and remembers it; other errors leave the
+client's pending location unresolved. Different calls may observe different
+revisions.
 
 To read the documents for local text or attribute queries, pass
-`{ includePayloads: true }` to `api.getDirectRecords`. The addressed peer
-must confirm support for this option. A row without stored content can still
-omit `payload`. Binary content carries `binary: true` and a base64 string.
+`{ payloads: true }` to `readLocalRecords`. A row without stored content
+omits `payload`; JSON content arrives parsed, binary content as a
+`Uint8Array` view on the answer.
 Each successful call observes its own local storage snapshot.

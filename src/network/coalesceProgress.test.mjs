@@ -1,14 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SetsCoalescePool } from "./setsCoalescePool.js";
+import { BlockPool } from "./blockPool.js";
 
 test("ready readers resolve while an unrelated chunk remains blocked; failures stay local", async () => {
   let release;
   const slow = new Promise((resolve) => {
     release = resolve;
   });
-  const fetched = new Map();
-  const pool = new SetsCoalescePool({
+  const pool = new BlockPool({
     maxChunkSize: 1,
     maxParallelChunks: 2,
     fetchChunk: async (_c, locations) => {
@@ -16,13 +15,12 @@ test("ready readers resolve while an unrelated chunk remains blocked; failures s
         await slow;
         throw new Error("offline b");
       }
-      fetched.set(locations[0], ["value"]);
+      return { responses: [`answer ${locations[0]}`], empty: [] };
     },
-    finalizeWaiter: (_c, w) => new Map(w.uniqInput.map((k) => [k, fetched.get(k)])),
   });
-  const a = pool.submit("c", new Map(), ["a"], ["a"]);
-  const b = pool.submit("c", new Map(), ["b"], ["b"]);
-  const shared = pool.submit("c", new Map(), ["a", "b"], ["a", "b"]);
+  const a = pool.submit("c", ["a"]);
+  const b = pool.submit("c", ["b"]);
+  const shared = pool.submit("c", ["a", "b"]);
   const rejectedB = assert.rejects(b, /offline b/),
     rejectedShared = assert.rejects(shared, /offline b/);
   let timeout;
@@ -33,7 +31,7 @@ test("ready readers resolve while an unrelated chunk remains blocked; failures s
         timeout = setTimeout(() => reject(new Error("a blocked behind b")), 1000);
       }),
     ]);
-    assert.deepEqual(ready.get("a"), ["value"]);
+    assert.deepEqual(ready, { responses: ["answer a"], empty: [] });
   } finally {
     clearTimeout(timeout);
     release();
@@ -42,11 +40,10 @@ test("ready readers resolve while an unrelated chunk remains blocked; failures s
 });
 
 test("a chunk rejected without an Error still rejects its dependent reader", async () => {
-  const pool = new SetsCoalescePool({
+  const pool = new BlockPool({
     fetchChunk: () => Promise.reject(undefined),
-    finalizeWaiter: () => assert.fail("failed read finalized"),
   });
-  await pool.submit("c", new Map(), ["a"], ["a"]).then(
+  await pool.submit("c", ["a"]).then(
     () => assert.fail("failed chunk resolved"),
     (reason) => assert.equal(reason, undefined),
   );

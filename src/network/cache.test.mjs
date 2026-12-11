@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as SetEntity } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const NODE_A = "AAAAAAAAAAAAAAAA";
@@ -17,20 +17,20 @@ const COLLECTION = "demoCollection00";
 
 /**
  * @param {{ gate?: () => Promise<void> }} [options] — `gate` blocks every
- *   `/sets` answer, so a second caller arrives while the first is on the wire.
+ *   `/blocks` answer, so a second caller arrives while the first is on the wire.
  */
 function stubApi({ gate } = {}) {
   const requests = [];
   return {
     requests,
-    async pingPeer(_protocol, ip, port) {
-      return new Peer(NODE_A, { [ip]: null }, Number(port), ip);
+    async ping(_protocol, ip, port) {
+      return new Peer(NODE_A, [ip], Number(port), ip);
     },
-    async getSets(_protocol, _peer, collection, locations) {
+    async readBlocks(_protocol, _peer, collection, locations) {
       requests.push([...locations]);
       if (gate) await gate();
       const elements = locations.map(
-        (location) => new SetEntity(collection, `${location}X`, 1, [1]),
+        (location) => new Zone(collection, `${location}X`, 1, [1]),
       );
       return { elements, redirects: [], ingress: null };
     },
@@ -57,9 +57,9 @@ test("a zone already on the wire is joined, not requested twice", async () => {
   const net = await connected(api);
   const setsRequests = () => api.requests.filter((r) => r.includes("aa"));
 
-  const first = net.getSets(COLLECTION, ["aa"]);
+  const first = net.readZones(COLLECTION, ["aa"]);
   await nextTick();
-  const second = net.getSets(COLLECTION, ["aa"]);
+  const second = net.readZones(COLLECTION, ["aa"]);
   release();
 
   const [a, b] = await Promise.all([first, second]);
@@ -77,57 +77,68 @@ test("a zone already on the wire is joined, not requested twice", async () => {
 test("refresh reuses an answer that is younger than the refresh floor", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.getSets(COLLECTION, ["aa"]);
+  await net.readZones(COLLECTION, ["aa"]);
   const before = api.requests.length;
 
-  await net.getSets(COLLECTION, ["aa"], { refresh: true });
+  await net.readZones(COLLECTION, ["aa"], { refresh: true });
   assert.equal(api.requests.length, before);
 });
 
 test("refreshTtlMs=0 keeps refresh unconditional", async () => {
   const api = stubApi();
   const net = await connected(api, { refreshTtlMs: 0 });
-  await net.getSets(COLLECTION, ["aa"]);
+  await net.readZones(COLLECTION, ["aa"]);
   const before = api.requests.length;
 
-  await net.getSets(COLLECTION, ["aa"], { refresh: true });
+  await net.readZones(COLLECTION, ["aa"], { refresh: true });
   assert.equal(api.requests.length, before + 1);
 });
 
 test("invalidate drops the entry and its freshness stamp", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.getSets(COLLECTION, ["aa"]);
+  await net.readZones(COLLECTION, ["aa"]);
   const before = api.requests.length;
 
   net.invalidate(COLLECTION, "aa");
-  await net.getSets(COLLECTION, ["aa"], { refresh: true });
+  await net.readZones(COLLECTION, ["aa"], { refresh: true });
   assert.equal(api.requests.length, before + 1);
 });
 
 test("a write or a delete puts its zone and every zone above it back on the wire", async () => {
   const api = stubApi();
-  api.addItem = async () => {};
-  api.deleteItem = async () => {};
+  const written = [];
+  api.writeRecords = async (_protocol, _peer, collection, records) => {
+    written.push(...records.map((r) => ({ collection, ...r })));
+    return { owner: null };
+  };
   const net = await connected(api);
   const zones = ["@", "a", "ab", "abc", "b"];
-  await net.getSets(COLLECTION, zones);
+  await net.readZones(COLLECTION, zones);
   const asked = (zone) => api.requests.filter((r) => r.includes(zone)).length;
   assert.deepEqual(zones.map(asked), [1, 1, 1, 1, 1]);
 
-  await net.addItem(COLLECTION, "@", "abc", [1], "r1");
-  await net.getSets(COLLECTION, zones);
+  await net.writeRecord(COLLECTION, { location: "abc", id: "r1", metrics: [1] });
+  await net.readZones(COLLECTION, zones);
   assert.deepEqual(
     zones.map(asked),
     [2, 2, 2, 2, 1],
     "the written path is read again, its sibling is not",
   );
 
-  await net.deleteItem(COLLECTION, "@", "ab", "r1");
-  await net.getSets(COLLECTION, zones);
+  await net.deleteRecord(COLLECTION, { location: "ab", id: "r1" });
+  await net.readZones(COLLECTION, zones);
   assert.deepEqual(
     zones.map(asked),
     [3, 3, 3, 2, 1],
     "a delete forgets its zone and its ancestors only",
+  );
+  assert.deepEqual(
+    written.map(({ location, id, delete: remove, requestId }) => [location, id, remove === true, requestId.length > 0]),
+    [
+      ["abc", "r1", false, true],
+      ["ab", "r1", true, true],
+    ],
+    "one IXRB write each, a delete flagged, every record with a request id",
   );
 });

@@ -1,155 +1,117 @@
-import { SharedRead, checkRead } from "../utilities/sharedRead.js";
-import { Item } from "../tree/item.js";
-import { parent, zoneKey } from "../tree/alphabet.js";
+// Records: read under a zone, read from one peer's disk, and the cached
+// inventory of a zone that walks and Local read.
 
-const under = (location, prefix) => prefix === "@" || location.startsWith(prefix);
+import { WIDTH, zoneKey, zoneKeyID } from "../tree/alphabet.js";
+import { checkRead } from "../utilities/sharedRead.js";
+import { transientReadFailure } from "./helpers.js";
+import { RecordReader } from "./recordReader.js";
 
-// A cache entry is a complete record list for one prefix, never a projected
-// cell. Cached ancestors also answer finer zooms without moving their records.
-export class RecordReader {
-  constructor(readZone, { maxCachedRecords = 20000, ttlMs = 5000, now = Date.now } = {}) {
-    this.readZone = readZone;
-    this.maxCachedRecords = maxCachedRecords;
-    this.ttlMs = ttlMs;
-    this.now = now;
-    this.cache = new Map();
-    this.inflight = new Map();
-    this.size = 0;
-    this.epoch = 0;
-  }
+/** The peer to ask first for a zone: its known owner, else the nearest. */
+export function _zonePeer(collection, location) {
+  return (
+    this._knownOwner(zoneKey(collection, location), null) ||
+    this._table.nearest(zoneKeyID(collection, location))
+  );
+}
 
-  clear() {
-    this.epoch++;
-    this.cache.clear();
-    this.inflight.clear();
-    this.size = 0;
-  }
+/**
+ * GET /records: the records under a zone, through the peer that holds it.
+ * @returns {Promise<ReturnType<typeof import("../wire/records.js").decodeRecords>>}
+ */
+export async function readRecords(collection, location, limit = 1000, options = {}) {
+  await this.whenReady();
+  const peer = this._zonePeer(collection, location);
+  if (!peer) throw new Error("No peer for a record read");
+  return this._enqueueWire(
+    peer,
+    "readRecords",
+    () =>
+      this._api.readRecords(this._protocol, peer, collection, location, limit, this._wireOpts({ signal: options.signal })),
+    { collection, location },
+    options.signal,
+  );
+}
 
-  /** Drop the cached records of every zone at or above location, and let no
-   * read already on the wire store what it observed before. */
-  forget(collection, location) {
-    this.epoch++;
-    this.inflight.clear();
-    for (let prefix = location; prefix; prefix = parent(prefix)) {
-      const key = zoneKey(collection, prefix),
-        entry = this.cache.get(key);
-      if (!entry) continue;
-      this.size -= entry.records.length;
-      this.cache.delete(key);
-    }
-  }
-
-  peek(collection, location) {
-    for (let prefix = location; prefix; prefix = parent(prefix)) {
-      const key = zoneKey(collection, prefix),
-        entry = this.cache.get(key);
-      if (!entry) continue;
-      this.cache.delete(key);
-      this.cache.set(key, entry);
-      return {
-        records:
-          prefix === location
-            ? entry.records
-            : entry.records.filter((r) => under(r._hash, location)),
-        stale: this.now() - entry.at >= this.ttlMs,
-      };
-    }
-    return null;
-  }
-
-  async load(collection, location, maxItems = 1000, options = {}) {
+/**
+ * GET /records?mode=local: the records stored at exactly `location`, from
+ * the peer that holds it. A 409 names the owner, which is asked next and
+ * remembered. Records above maximum depth sit at an exact address too.
+ * @param {{ payloads?: boolean, filters?: Record<string, string>, signal?: AbortSignal }} [options]
+ */
+export async function readLocalRecords(collection, location, limit = 1000, options = {}) {
+  await this.whenReady();
+  const key = zoneKey(collection, location);
+  const id = zoneKeyID(collection, location);
+  const tried = new Set();
+  let peer = this._knownOwner(key, tried);
+  let lastError;
+  for (let attempt = 0; attempt < this._attempts; attempt++) {
     checkRead(options.signal);
-    if (!location || !(maxItems > 0) || maxItems > 10000)
-      throw new Error("Invalid record read budget");
-    const cached = this.peek(collection, location);
-    if (cached && !cached.stale) {
-      if (cached.records.length > maxItems) throw new Error("Record budget exceeded");
-      return cached.records;
+    peer ??= this._nearestExcluding(id, tried);
+    if (!peer) break;
+    tried.add(peer.hash());
+    const target = peer;
+    try {
+      const records = await this._enqueueWire(
+        target,
+        "readLocalRecords",
+        () => this._api.readLocalRecords(this._protocol, target, collection, location, limit, this._wireOpts(options)),
+        { collection, location },
+        options.signal,
+      );
+      this._rememberOwner(key, target);
+      return records;
+    } catch (error) {
+      checkRead(options.signal);
+      const status = error?.response?.status;
+      if (status !== 409 && error?.code !== "ERR_NETWORK" && !transientReadFailure(error)) throw error;
+      lastError = error;
+      const owner = error.response?.owner;
+      peer = owner ? this._foldRedirects([{ ...owner, location }]).get(location) : null;
+      if (peer && tried.has(peer.hash())) peer = null;
     }
-    const key = zoneKey(collection, location),
-      requestKey = `${key}|${maxItems}`;
-    const existing = this.inflight.get(requestKey);
-    if (existing && !existing.controller.signal.aborted) return existing.join(options.signal);
-    const epoch = this.epoch;
-    const task = new SharedRead(
-      (signal) =>
-        this.read(collection, location, maxItems, signal).then((records) => {
-          checkRead(signal);
-          if (epoch !== this.epoch) return records;
-          this.size -= this.cache.get(key)?.records.length || 0;
-          this.cache.delete(key);
-          this.cache.set(key, { records, at: this.now() });
-          this.size += records.length;
-          while (this.size > this.maxCachedRecords || this.cache.size > 8192) {
-            const oldest = this.cache.keys().next().value;
-            this.size -= this.cache.get(oldest).records.length;
-            this.cache.delete(oldest);
-          }
-          return records;
-        }),
-      options.timeoutMs ?? 15000,
-    );
-    this.inflight.set(requestKey, task);
-    const release = () => {
-      if (this.inflight.get(requestKey) === task) this.inflight.delete(requestKey);
-    };
-    task.controller.signal.addEventListener("abort", release, { once: true });
-    const finish = () => {
-      task.controller.signal.removeEventListener("abort", release);
-      release();
-    };
-    task.promise.then(finish, finish);
-    return task.join(options.signal);
   }
+  throw lastError ?? new Error("No peer for a local record read");
+}
 
-  async read(collection, location, maxItems, signal) {
-    const pending = [location],
-      visited = new Set(),
-      records = new Map();
-    let expectedCount = 0;
-    while (pending.length) {
-      checkRead(signal);
-      const prefix = pending.pop();
-      if (visited.has(prefix)) continue;
-      visited.add(prefix);
-      if (visited.size > 128) throw new Error("Record query budget exceeded");
-      const rows = await this.readZone(collection, prefix, { signal, maxItems });
-      checkRead(signal);
-      let mass = 0;
-      for (const [key, value] of Object.entries(rows)) {
-        if (!Number.isSafeInteger(value?.count) || value.count < 0)
-          throw new Error("Invalid record mass");
-        mass += value.count;
-        if (mass > maxItems) throw new Error("Record budget exceeded");
-        if (value.count === 0) continue;
-        const colon = key.indexOf(":");
-        if (colon > 0 && colon < key.length - 1 && value.count === 1) {
-          const hash = key.slice(0, colon),
-            id = key.slice(colon + 1);
-          if (!under(hash, prefix)) throw new Error("Record outside requested prefix");
-          const identity = JSON.stringify([collection, hash, id]);
-          if (!records.has(identity)) {
-            const record = new Item(collection, hash, value.metrics, id);
-            record._terminal = true;
-            records.set(identity, record);
-          }
-          if (records.size > maxItems) throw new Error("Record budget exceeded");
-        } else {
-          // Count=1 is still a zone unless an explicit record ID proves otherwise.
-          if (colon >= 0 || !under(key, prefix) || key === prefix || key === "@") {
-            throw new Error("Unresolved record branch");
-          }
-          pending.push(key);
-          if (pending.length > maxItems) throw new Error("Record query budget exceeded");
-        }
-      }
-      if (prefix === location) expectedCount = mass;
+/** The records of a zone this session holds, or null; `stale` past their TTL. */
+export function peekRecords(collection, location) {
+  return this._recordReader().peek(collection, location);
+}
+
+/**
+ * Every record under a zone, as Records, cached for the session and checked
+ * complete against the zone's count.
+ */
+export function loadRecords(collection, location, maxItems = 1000, options = {}) {
+  return this._recordReader().load(collection, location, maxItems, options);
+}
+
+// Ingress reads the records under the zone in one call. Direct navigation
+// reads the records at the zone from their owner, and its child zones; the
+// reader descends into them.
+export function _recordReader() {
+  return (this._records ??= new RecordReader(async (collection, location, options = {}) => {
+    const direct = this._readNavigation === "direct";
+    const point = location.length === WIDTH;
+    const records =
+      direct || point
+        ? await this.readLocalRecords(collection, location, options.maxItems, options)
+        : await this.readRecords(collection, location, options.maxItems, options);
+    const rows = Object.create(null);
+    for (const record of records) {
+      if (!record.location || record.location.includes(":") || !record.id) throw new Error("Invalid record");
+      const key = record.location + ":" + record.id;
+      if (Object.hasOwn(rows, key)) throw new Error("Duplicate record");
+      rows[key] = { count: 1, metrics: record.metrics };
     }
-    if (records.size !== expectedCount) throw new Error("Incomplete terminal record inventory");
-    return [...records.values()].sort((a, b) => {
-      const x = JSON.stringify([a._collection, a._hash, a._id]);
-      const y = JSON.stringify([b._collection, b._hash, b._id]);
-      return x < y ? -1 : x > y ? 1 : 0;
-    });
-  }
+    if (direct && !point) {
+      const zones = await this.readZones(collection, [location], { ...options, refresh: true });
+      for (const zone of zones.get(location) ?? []) {
+        const child = zone.hash();
+        if (child !== location) rows[child] = { count: zone.count() };
+      }
+    }
+    return rows;
+  }));
 }

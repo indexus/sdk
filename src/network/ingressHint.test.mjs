@@ -11,7 +11,7 @@ const NEAR = "AAAAAAAAAAAAAAAA"; // 0x00… — exactly the zero seed
 const MID = "PAAAAAAAAAAAAAAA"; // 0b001111… — two shared bits
 
 function peerFor(name, port) {
-  return new Peer(name, { "127.0.0.1": null }, port, "127.0.0.1");
+  return new Peer(name, ["127.0.0.1"], port, "127.0.0.1");
 }
 
 /**
@@ -21,10 +21,10 @@ function stubApi(cfg) {
   const calls = [];
   return {
     calls,
-    async pingPeer(_protocol, ip, port) {
+    async ping(_protocol, ip, port) {
       return peerFor(cfg.byHost[`${ip}|${port}`], Number(port));
     },
-    async getSets(_protocol, peer) {
+    async readBlocks(_protocol, peer) {
       calls.push(peer.hash());
       return cfg.respond(peer);
     },
@@ -43,16 +43,16 @@ async function networkWithZeroSeed(api, hosts) {
   return net;
 }
 
-test("getSets keeps hitting the ingress peer, never fans out", async () => {
+test("readZones keeps hitting the ingress peer, never fans out", async () => {
   const api = stubApi({
     byHost: { "127.0.0.1|21000": FAR, "127.0.0.1|21001": NEAR },
     respond: () => ({ elements: [], ingress: null }),
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000", "127.0.0.1|21001"]);
 
-  await net.getSets("demo", ["aa"]);
-  await net.getSets("demo", ["bb"]);
-  await net.getSets("demo", ["cc", "dd"]);
+  await net.readZones("demo", ["aa"]);
+  await net.readZones("demo", ["bb"]);
+  await net.readZones("demo", ["cc", "dd"]);
 
   assert.equal(api.calls.length, 3);
   assert.deepEqual(new Set(api.calls), new Set([NEAR]));
@@ -69,10 +69,10 @@ test("a closer ingress hint is adopted and becomes the next ingress", async () =
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
   assert.equal(net.ingressPeer().hash(), FAR);
 
-  await net.getSets("demo", ["aa"]);
+  await net.readZones("demo", ["aa"]);
   assert.equal(net.ingressPeer().hash(), NEAR);
 
-  await net.getSets("demo", ["bb"]);
+  await net.readZones("demo", ["bb"]);
   assert.deepEqual(api.calls, [FAR, NEAR]);
 });
 
@@ -86,7 +86,7 @@ test("a hint that is not closer than the current ingress is ignored", async () =
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
 
-  await net.getSets("demo", ["aa"]);
+  await net.readZones("demo", ["aa"]);
   assert.equal(net.ingressPeer().hash(), NEAR);
   assert.equal(net.listPeers().length, 1);
 });
@@ -105,16 +105,16 @@ test("an unreachable hinted peer is not adopted again", async () => {
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
 
-  await net.getSets("demo", ["aa"]);
+  await net.readZones("demo", ["aa"]);
   assert.equal(net.ingressPeer().hash(), NEAR);
 
   // The hinted peer is dead: the chunk retries and falls back to the reachable
   // bootstrap, and the repeated hint must not pull us back.
-  await net.getSets("demo", ["bb"]);
+  await net.readZones("demo", ["bb"]);
   assert.equal(hintedAttempts, 1);
   assert.equal(net.ingressPeer().hash(), FAR);
 
-  await net.getSets("demo", ["cc"]);
+  await net.readZones("demo", ["cc"]);
   assert.equal(hintedAttempts, 1);
   assert.equal(net.ingressPeer().hash(), FAR);
 });

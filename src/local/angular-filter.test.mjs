@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readZonesOf } from "./zones.testkit.mjs";
 import { Local } from "./index.js";
 import { Collection, Space } from "../tree/index.js";
-import { Item } from "../tree/item.js";
-import { Set as Zone } from "../tree/set.js";
+import { Record } from "../tree/record.js";
+import { Zone } from "../tree/zone.js";
 
 function buildTree(name, space, points) {
   // Build a 3-level tree: '@' -> depth 1 -> depth 2 -> terminal Items (depth 16).
@@ -12,7 +13,7 @@ function buildTree(name, space, points) {
   const items = [];
   for (const [id, coords] of points) {
     const hash = space.encode(space.newPoint([coords]), 16);
-    const item = new Item(name, hash, [1], id);
+    const item = new Record(name, hash, [1], id);
     item._terminal = true;
     items.push({ id, coords, hash, item });
     const p1 = hash.slice(0, 1);
@@ -89,9 +90,8 @@ test("Local paginated search matches exhaustive oracle across North wraparound, 
 
   const { items, children } = buildTree(name, space, points);
   const network = {
-    readOptions: () => ({ method: "getSet" }),
     getConcurrency: () => 4,
-    getSet: async (_name, location) => children.get(location) ?? [],
+    readZones: readZonesOf(async (_name, location) => children.get(location) ?? []),
   };
 
   const cases = [

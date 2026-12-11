@@ -1,4 +1,4 @@
-import { Item } from "../tree/item.js";
+import { Record } from "../tree/record.js";
 
 class Store {
   constructor() {
@@ -30,7 +30,7 @@ class Store {
     this.elements.push(element);
     this.count += element.count();
     this.sorted = this.length <= 1;
-    if (!(element instanceof Item) || element._terminal === false) this.onlyTerminal = false;
+    if (!(element instanceof Record) || element._terminal === false) this.onlyTerminal = false;
   }
 
   concat(list) {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { Set as SetEntity } from "../tree/set.js";
+import { Zone } from "../tree/zone.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const BOOT = "AAAAAAAAAAAAAAAA";
@@ -20,17 +20,17 @@ function stubApi({ answerPing = true } = {}) {
   const requests = [];
   return {
     requests,
-    async pingPeer(_protocol, ip, port) {
+    async ping(_protocol, ip, port) {
       if (!answerPing) throw new Error("unreachable");
-      return new Peer(BOOT, { [ip]: null }, Number(port), ip);
+      return new Peer(BOOT, [ip], Number(port), ip);
     },
-    async getSets(_protocol, peer, collection, locations) {
+    async readBlocks(_protocol, peer, collection, locations) {
       requests.push({ peer: peer.hash(), locations: [...locations] });
       if (peer.hash() !== OWNER) {
         return { elements: [], redirects: [], ingress: null };
       }
       return {
-        elements: locations.map((location) => new SetEntity(collection, `${location}X`, 1, [1])),
+        elements: locations.map((location) => new Zone(collection, `${location}X`, 1, [1])),
         redirects: [],
         ingress: null,
       };
@@ -41,7 +41,6 @@ function stubApi({ answerPing = true } = {}) {
 function connect(api, seedPeers) {
   return new Network("http", withBlocks(api), [HOST], 4, 100, {
     navigation: "direct",
-    method: "getSets",
     meshDiscovery: false,
     refreshTtlMs: 0,
     seedPeers,
@@ -62,7 +61,7 @@ test("a restored table is routable on the first read", async () => {
     "seed and bootstrap both in the table",
   );
 
-  const map = await net.getSets(COLLECTION, ["aa"]);
+  const map = await net.readZones(COLLECTION, ["aa"]);
   assert.deepEqual(
     map.get("aa")?.map((c) => c.hash()),
     ["aaX"],
@@ -82,7 +81,7 @@ test("a session survives bootstrap hosts being down when a table was restored", 
     net.listPeers().map((p) => p.hash),
     [OWNER],
   );
-  const map = await net.getSets(COLLECTION, ["aa"]);
+  const map = await net.readZones(COLLECTION, ["aa"]);
   assert.deepEqual(
     map.get("aa")?.map((c) => c.hash()),
     ["aaX"],
@@ -146,7 +145,7 @@ test("a seed that turned out unreachable is not restored again", async () => {
   // What _directRound does to a peer that would not answer.
   const owner = net.listPeers().find((p) => p.hash === OWNER);
   assert.ok(owner, "seed was in the table to begin with");
-  net._table.remove(new Peer(OWNER, { "10.0.0.2": null }, 21002, "10.0.0.2").id());
+  net._table.remove(new Peer(OWNER, ["10.0.0.2"], 21002, "10.0.0.2").id());
   net._hintRejected.add(OWNER);
 
   await net.discoverPeers();

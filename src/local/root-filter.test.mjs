@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readZonesOf } from "./zones.testkit.mjs";
 import { Local } from "./index.js";
 import { Collection, Space } from "../tree/index.js";
-import { Item } from "../tree/item.js";
-import { Set as ZoneSet } from "../tree/set.js";
+import { Record } from "../tree/record.js";
+import { Zone } from "../tree/zone.js";
 
 function searchFixture({ definitions, origin, distance, direction, rows, names = ["NearbyRootTest01"] }) {
   const emitted = [], reads = [], spaces = {}, byCollection = {};
@@ -13,7 +14,7 @@ function searchFixture({ definitions, origin, distance, direction, rows, names =
     spaces[name] = space;
     byCollection[name] = rows.map(([id, coordinates]) => {
       const hash = space.encode(space.newPoint(coordinates), 16);
-      const item = new Item(name, hash, [1], id);
+      const item = new Record(name, hash, [1], id);
       item._terminal = true;
       return item;
     });
@@ -25,12 +26,12 @@ function searchFixture({ definitions, origin, distance, direction, rows, names =
       filters: { [dimension.name()]: dimension.newFilter(distance, direction) } },
     { send: (items) => emitted.push(...items) },
     { send() {} },
-    { readOptions: () => ({ method: "getSet" }), getConcurrency: () => 2,
-      getSet: async (collection, location) => {
+    { getConcurrency: () => 2,
+      readZones: readZonesOf(async (collection, location) => {
         reads.push([collection, location]);
         assert.equal(location, "@");
         return byCollection[collection];
-      } },
+      }) },
   );
   return { local, emitted, reads };
 }
@@ -86,7 +87,7 @@ test("Nearby reads a zone whose closest spherical point is not at the origin lat
   const zone = space.encode(space.newPoint([[33.75, 67.5]]), 1);
   assert.deepEqual(space.decode(zone)[0].value(), [22.5, 45, 45, 90]);
   const rows = [["inside", [39.2, 45.0001]], ["outside", [22.6, 89.9]]].map(([id, coordinates]) => {
-    const item = new Item(collection.name(), space.encode(space.newPoint([coordinates]), 16), [1], id);
+    const item = new Record(collection.name(), space.encode(space.newPoint([coordinates]), 16), [1], id);
     assert.ok(item.hash().startsWith(zone));
     item._terminal = true;
     return item;
@@ -97,13 +98,13 @@ test("Nearby reads a zone whose closest spherical point is not at the origin lat
     { cap: 1, step: 10, origins: { gps: dimension.newPoint([30, 0]) },
       filters: { gps: dimension.newFilter([0, 4250], [0, 0]) } },
     { send: items => emitted.push(...items) }, { send() {} },
-    { readOptions: () => ({ method: "getSet" }), getConcurrency: () => 2,
-      getSet: async (name, location) => {
+    { getConcurrency: () => 2,
+      readZones: readZonesOf(async (name, location) => {
         reads.push(location);
-        if (location === "@") return [new ZoneSet(name, zone, 2, [2])];
+        if (location === "@") return [new Zone(name, zone, 2, [2])];
         assert.equal(location, zone);
         return rows;
-      } },
+      }) },
   );
   await local.search();
   assert.deepEqual(emitted.map(item => item.id()), ["inside"]);

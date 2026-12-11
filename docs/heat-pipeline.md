@@ -34,7 +34,7 @@ cells one character below it, more below that.
 ```
 worker (heat.worker.js)                    main thread
 -----------------------                    -----------
-network: /sets?format=block                store: ArrayBuffers as they arrived
+network: /blocks                           store: ArrayBuffers as they arrived
 decodeBlocks (headers only)                  (CPU copy, budget, LRU, pins)
 zoneIndex.ingest  (one pass per block,     GPU arena: one writeBuffer per block
   TypedArrays only)                        pack kernel  → instances (14 floats)
@@ -57,7 +57,7 @@ fades, and `gpu/plans.js` holds the arena, the packs and the combine.
 ## (a) Messages worker ↔ main
 
 Unchanged: `MOVE`, `SET_*`, `SET_VISIBILITY`, `SEARCH`, `STATS`, `RECONCILE`,
-`CLEAR_SETS_CACHE`, `FORGET_PEER`, `TRANSITION_COMPLETE`, `VIEWPORT`.
+`CLEAR_CACHE`, `FORGET_PEER`, `TRANSITION_COMPLETE`, `VIEWPORT`.
 
 - A node that does not answer IXB2 is a read error: its zones are retried
   later and nothing is drawn from it.
@@ -206,7 +206,7 @@ are contiguous. The kernel checks it and refuses a plan that is not.
   columns and weights their rows by the fraction inside: every hour of a
   weather variable for a whole view, the drawn blocks untouched.
 - **Columns** (`controller.setColumns([0, 13, 14])`, worker `SET_COLUMNS`,
-  INIT `columns`): the worker reads `/sets?columns=` (core wire-block.md,
+  INIT `columns`): the worker reads `/blocks?columns=` (core wire-block.md,
   section kind 3); the blocks hold those metrics only and the heat rules
   name positions in the list. A change re-reads the zones held, replaces
   their blocks, and plans only once every zone has the new columns. The

@@ -35,7 +35,7 @@ function zone(depth, maxDepth, next) {
   return sum;
 }
 
-/** The rows of one /sets answer as the node sends them, f32 or f64. */
+/** The rows of one /blocks answer as the node sends them, f32 or f64. */
 function rowsBlock(zones, Column) {
   const n = zones.length;
   const metrics = new Column(5 * n);
