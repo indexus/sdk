@@ -25,6 +25,20 @@ export class RecordReader {
     this.size = 0;
   }
 
+  /** Drop the cached records of every zone at or above location, and let no
+   * read already on the wire store what it observed before. */
+  forget(collection, location) {
+    this.epoch++;
+    this.inflight.clear();
+    for (let prefix = location; prefix; prefix = parent(prefix)) {
+      const key = zoneKey(collection, prefix),
+        entry = this.cache.get(key);
+      if (!entry) continue;
+      this.size -= entry.records.length;
+      this.cache.delete(key);
+    }
+  }
+
   peek(collection, location) {
     for (let prefix = location; prefix; prefix = parent(prefix)) {
       const key = zoneKey(collection, prefix),

@@ -104,3 +104,30 @@ test("invalidate drops the entry and its freshness stamp", async () => {
   await net.getSets(COLLECTION, ["aa"], { refresh: true });
   assert.equal(api.requests.length, before + 1);
 });
+
+test("a write or a delete puts its zone and every zone above it back on the wire", async () => {
+  const api = stubApi();
+  api.addItem = async () => {};
+  api.deleteItem = async () => {};
+  const net = await connected(api);
+  const zones = ["@", "a", "ab", "abc", "b"];
+  await net.getSets(COLLECTION, zones);
+  const asked = (zone) => api.requests.filter((r) => r.includes(zone)).length;
+  assert.deepEqual(zones.map(asked), [1, 1, 1, 1, 1]);
+
+  await net.addItem(COLLECTION, "@", "abc", [1], "r1");
+  await net.getSets(COLLECTION, zones);
+  assert.deepEqual(
+    zones.map(asked),
+    [2, 2, 2, 2, 1],
+    "the written path is read again, its sibling is not",
+  );
+
+  await net.deleteItem(COLLECTION, "@", "ab", "r1");
+  await net.getSets(COLLECTION, zones);
+  assert.deepEqual(
+    zones.map(asked),
+    [3, 3, 3, 2, 1],
+    "a delete forgets its zone and its ancestors only",
+  );
+});

@@ -56,6 +56,7 @@ export async function addItem(collection, root, location, metrics, reference, pa
           { collection, location },
         ),
       );
+      this.invalidateWrite(collection, location);
       return;
     } catch (error) {
       // If the request fails, remove the peer from the table and retry
@@ -115,7 +116,7 @@ export async function deleteItem(collection, root, location, reference) {
           { collection, location },
         ),
       );
-      this.invalidate(collection, location);
+      this.invalidateWrite(collection, location);
       return;
     } catch (error) {
       this._table.remove(peer.id());

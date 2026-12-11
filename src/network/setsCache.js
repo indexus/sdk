@@ -1,6 +1,6 @@
 // Children kept after a read.
 
-import { zoneKey } from "../tree/alphabet.js";
+import { parent, zoneKey } from "../tree/alphabet.js";
 import { putLru, touchLru } from "../utilities/lru.js";
 import { now } from "./helpers.js";
 
@@ -77,6 +77,20 @@ export function _anyCached(collection, locations) {
  * @param {string} collection
  * @param {string} location
  */
+/**
+ * Forget what this session cached for a zone it just wrote and for every
+ * zone above it: their counts and sums include the write. Records cached for
+ * those zones go too. A read already on the wire may still bring back the
+ * value it observed before the write.
+ * @param {string} collection
+ * @param {string} location
+ */
+export function invalidateWrite(collection, location) {
+  if (collection == null || location == null) return;
+  for (let prefix = location; prefix; prefix = parent(prefix)) this.invalidate(collection, prefix);
+  this._records?.forget(collection, location);
+}
+
 export function invalidate(collection, location) {
   if (collection == null || location == null) return;
   const key = zoneKey(collection, location);
