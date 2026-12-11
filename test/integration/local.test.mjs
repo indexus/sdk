@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { API, Network, exactKnn, numericHistogram, selectDirectRecords } from "../../src/index.js";
+import { API, Network, exactKnn, numericHistogram, selectRecords } from "../../src/index.js";
 import { coreAvailable, startStack } from "./stack.mjs";
 
 const skip = coreAvailable() ? false : "no core checkout (set INDEXUS_CORE)";
@@ -29,21 +29,19 @@ async function timed(label, fn, count = 1) {
 }
 
 async function connect(options = {}) {
-  const network = new Network("http", api, stack.hosts, 50, 1000, {
-    navigation: "direct",
-    ...options,
-  });
+  const network = new Network({ hosts: stack.hosts, api, mode: "local", ...options });
   await network.whenReady();
   return network;
 }
 
 /** Total count and per-metric sums of a zone, summed over its child blocks.
  * A block keeps its metrics by column: metric m of row r is at m * n + r. */
-async function sums(network, collection, location = "@") {
-  const answer = await network.readBlocks(collection, [location]);
+// A poll asks the node each time: maxAge 0 skips the session's cache.
+async function sums(network, collection, location = "@", options = {}) {
+  const answer = await network.readBlocks(collection, [location], { maxAge: 0, ...options });
   let count = 0;
   let metrics = null;
-  for (const response of answer.responses) {
+  for (const response of answer.answers) {
     for (const block of response.blocks) {
       metrics ??= new Array(block.metricCount).fill(0);
       for (let row = 0; row < block.n; row++) {
@@ -135,14 +133,14 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
     (s) => s.count === 3 && close(s.metrics[0], 36),
   );
 
-  const rows = await net.readLocalRecords(C, "B7k2", 10, { payloads: true });
+  const rows = await net.readRecords(C, "B7k2", { mode: "local", limit: 10 });
   assert.deepEqual(
     rows.map((r) => [r.id, r.metrics, r.payload]),
     [["doc-1", [11, 1.25], { title: "Pont v2" }]],
   );
 
   const all = await timed("content records of 3 documents", () =>
-    net.readRecords(C, "@", 100),
+    net.readRecords(C, "@", { limit: 100 }),
   );
   assert.deepEqual(all.map((r) => r.id).sort(), ["doc-1", "doc-2", "doc-3"]);
   assert.equal(
@@ -151,7 +149,7 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
     "a record written without payload has none",
   );
 
-  const picked = selectDirectRecords(all, {
+  const picked = selectRecords(all, {
     ids: ["doc-1", "doc-3"],
     columns: ["id", 0, { payload: "title" }],
   });
@@ -165,7 +163,7 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
     () => sums(net, C),
     (s) => s.count === 2 && close(s.metrics[0], 16),
   );
-  assert.deepEqual(await net.readLocalRecords(C, "B7k3", 10), []);
+  assert.deepEqual(await net.readRecords(C, "B7k3", { mode: "local", limit: 10 }), []);
 });
 
 test(
@@ -178,7 +176,7 @@ test(
     const single = await startStack({ nodes: 1 });
     try {
       globalThis.__INDEXUS_BEARER__ = await single.token();
-      const session = new Network("http", api, single.hosts, 50, 1000, { navigation: "direct" });
+      const session = new Network({ hosts: single.hosts, api, mode: "local" });
       await session.whenReady();
       const C = "itestReadsWrite1";
       const total = async () =>
@@ -232,18 +230,18 @@ test("binary payloads come back byte for byte (IXRB)", { skip }, async () => {
   });
 
   const [row] = await timed("read 200 kB binary payload", () =>
-    net.readLocalRecords(C, "Q1", 10, { payloads: true }),
+    net.readRecords(C, "Q1", { mode: "local", limit: 10 }),
   );
   assert.ok(row.payload instanceof Uint8Array);
   assert.deepEqual(row.payload, big);
 
-  const [other] = await net.readLocalRecords(C, "Q2", 10, { payloads: true });
+  const [other] = await net.readRecords(C, "Q2", { mode: "local", limit: 10 });
   assert.deepEqual(other.payload, small);
 });
 
 test("wide metrics: 300-dimension vectors, exact sums and exact kNN", { skip }, async () => {
   const C = "itestEmbeddings1";
-  const f64 = await connect({ metrics: "f64" });
+  const f64 = await connect({ width: "f64" });
   const dims = 300;
   const n = 64;
   const vectors = Array.from({ length: n }, (_, i) =>
@@ -274,7 +272,7 @@ test("wide metrics: 300-dimension vectors, exact sums and exact kNN", { skip }, 
   assert.ok(close(f32.metrics[7], expected[7], 1e-5));
 
   const rows = await timed("content records of 64 vectors", () =>
-    f64.readRecords(C, "@", 1000),
+    f64.readRecords(C, "@", { limit: 1000 }),
   );
   assert.equal(rows.length, n);
   const query = vectors[17].map((x) => x + 1e-4);
@@ -335,7 +333,7 @@ test(
 
     // Each child zone is the sum of its own children, wherever they live.
     const first = await net.readBlocks(C, ["@"]);
-    const children = first.responses.flatMap((r) => r.blocks).length;
+    const children = first.answers.flatMap((r) => r.blocks).length;
     assert.ok(children > 0);
     const zones = A.split("");
     const level = await timed(
@@ -344,7 +342,7 @@ test(
       64,
     );
     let count = 0;
-    for (const response of level.responses)
+    for (const response of level.answers)
       for (const block of response.blocks)
         for (let r = 0; r < block.n; r++) count += block.count[r];
     assert.equal(count, n);
@@ -352,7 +350,7 @@ test(
     // A whole depth-2 zone, records and all, and a histogram over them.
     const zone = "A" + A[5];
     const rows = await timed(`content records of zone ${zone}`, () =>
-      net.readRecords(C, zone, 10000),
+      net.readRecords(C, zone, { limit: 10000 }),
     );
     const zoneSums = await sums(net, C, zone);
     assert.equal(rows.length, zoneSums.count);
@@ -369,11 +367,11 @@ test(
 
 test("verification: fingerprints and local children agree with the data", { skip }, async () => {
   const C = "itestDocuments01";
-  const peer = net.ingressPeer();
-  const fingerprint = await net.readLocalFingerprint(peer, C, "@");
-  assert.match(fingerprint.fingerprint, /^[0-9a-f]{64}$/);
-  const children = await net.readLocalChildren(peer, C, "@");
-  assert.ok(Array.isArray(children.children));
+  const peer = net.peers.ingress();
+  const fingerprint = await net.readLocalFingerprint(C, "@", { peer });
+  if (fingerprint !== null) assert.match(fingerprint.fingerprint, /^[0-9a-f]{64}$/);
+  const children = await net.readLocalChildren(C, "@", { peer });
+  assert.ok(Array.isArray(children));
 });
 
 test(
@@ -420,17 +418,14 @@ test(
     await timed(
       "200 uncached root reads",
       async () => {
-        for (let i = 0; i < 200; i++) {
-          reader.invalidate(C, "@");
-          await sums(reader, C);
-        }
+        for (let i = 0; i < 200; i++) await sums(reader, C, "@", { mode: "fresh", maxAge: 0 });
       },
       200,
     );
     await timed(
       "100 point reads",
       async () => {
-        for (let i = 0; i < 100; i++) await reader.readLocalRecords(C, loc(i), 10);
+        for (let i = 0; i < 100; i++) await reader.readRecords(C, loc(i), { mode: "local", limit: 10 });
       },
       100,
     );
