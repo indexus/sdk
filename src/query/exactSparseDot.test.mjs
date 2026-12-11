@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactSparseDot } from "../index.js";
+import { exactSparseDot } from "./index.js";
 
 test("weighted sparse ranks equal an independent dense oracle", () => {
   const toPairs = dense => dense.flatMap((value, i) => value ? [[i, value]] : []);

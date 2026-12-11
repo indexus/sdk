@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { documentFilter as f } from "../index.js";
+import { documentFilter as f } from "./index.js";
 
 test("boolean filters match an independent truth table on rows with missing and array-valued fields", () => {
   const groups = [undefined, null, 1, "1", false];

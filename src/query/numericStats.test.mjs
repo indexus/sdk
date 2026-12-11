@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numericStats } from "../index.js";
+import { numericStats } from "./index.js";
 
 test("counts document rows once, ignores weights, and visits a single-use stream once", () => {
   const values = [1e16, 1, -1e16, 0, null, undefined, NaN, Infinity, -Infinity, "5"];

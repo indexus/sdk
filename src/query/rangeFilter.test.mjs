@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { documentFilter as f } from "../index.js";
+import { documentFilter as f } from "./index.js";
 
 const identity = x => x;
 test("time range compares instants across leap days, offsets and the Unix epoch", () => {

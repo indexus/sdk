@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numericFacet, scalarFacet } from "js-indexus-sdk";
+import { numericFacet, scalarFacet } from "js-indexus-sdk/query";
 
 test("scalar buckets preserve strings, false, empty strings and missing values", () => {
   const facet = values => scalarFacet(values.values(), x => x);

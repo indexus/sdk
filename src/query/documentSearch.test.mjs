@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildBM25Index, exactKnn, fuseRankings, numericFacet } from "../index.js";
+import { buildBM25Index, exactKnn, fuseRankings, numericFacet } from "./index.js";
 
 test("reuse the same local selection for facets, lexical, vector and hybrid results", () => {
   const documents = [

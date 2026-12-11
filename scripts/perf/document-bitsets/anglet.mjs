@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { DocumentUniverse } from "../../../src/index.js";
+import { DocumentUniverse } from "../../../src/query/index.js";
 
 const input = readFileSync(process.argv[2]);
 const revision = createHash("sha256").update(input).digest("hex");

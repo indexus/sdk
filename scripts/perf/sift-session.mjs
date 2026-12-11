@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { openSync, readSync, closeSync } from "node:fs";
 import { join } from "node:path";
-import { exactKnn, buildIvfIndex } from "../../src/index.js";
+import { exactKnn, buildIvfIndex } from "../../src/query/index.js";
 
 const [, , directory, countArg] = process.argv;
 if (!directory) throw new Error("Pass the directory containing the SIFT1M fvecs files");

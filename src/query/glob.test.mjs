@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {documentFilter as f} from "../index.js";
+import {documentFilter as f} from "./index.js";
 
 test("whole-field glob handles arrays, nulls, literals and nonoverlapping anchors", () => {
   const test=(pattern,value)=>f.glob(x=>x,pattern)(value);

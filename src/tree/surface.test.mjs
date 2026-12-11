@@ -1,16 +1,16 @@
 // The public names of the SDK root, frozen before the address algebra moved
 // into src/tree. The collection description (wire/collection.js) added its
-// reading functions. A move must not add, drop or rename one; a wave that retires
+// reading functions; the query algorithms have their own entry, ./query. A move must not add, drop or rename one; a wave that retires
 // or adds a public name updates this list in the same commit.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import * as sdk from "../index.js";
+import * as query from "../query/index.js";
 import * as tree from "./index.js";
 
 const PUBLIC = [
   "API",
-  "DocumentUniverse",
   "Collection",
   "ContentAssets",
   "GatewaySession",
@@ -38,8 +38,6 @@ const PUBLIC = [
   "sumSubtract",
   "sumAdd",
   "sumOf",
-  "buildBM25Index",
-  "buildIvfIndex",
   "buildCollectionAndSpace",
   "cellOrder",
   "combineValues",
@@ -49,42 +47,53 @@ const PUBLIC = [
   "decodeDescription",
   "decodeUrl64",
   "descriptionName",
-  "documentFilter",
   "encodeFixed",
   "encodeUrl64",
-  "exactKnn",
-  "exactMaxSim",
-  "exactSparseDot",
   "foldInCellOrder",
-  "fuseRankings",
-  "groupCounts",
-  "limitPerGroup",
   "isDirectChild",
   "isTyped",
-  "mergeBM25Statistics",
-  "histogramQuantile",
-  "mergeNumericHistograms",
   "mergeSubtreeFingerprints",
-  "numericHistogram",
-  "numericFacet",
   "ownerFromHeaders",
-  "scalarFacet",
-  "numericStats",
   "parent",
-  "presenceMasks",
-  "selectRecords",
   "setDebug",
   "setDebugSink",
   "zoneKey",
-  "topByAttribute",
-  "topByAttributes",
   "verifyDescription",
   "walkChildren",
   "zoneKeyID",
 ];
 
+const QUERY = [
+  "numericFacet",
+  "scalarFacet",
+  "groupCounts",
+  "limitPerGroup",
+  "numericStats",
+  "numericHistogram",
+  "mergeNumericHistograms",
+  "histogramQuantile",
+  "fuseRankings",
+  "presenceMasks",
+  "buildBM25Index",
+  "mergeBM25Statistics",
+  "exactSparseDot",
+  "exactMaxSim",
+  "buildIvfIndex",
+  "exactKnn",
+  "topByAttribute",
+  "topByAttributes",
+  "documentFilter",
+  "selectRecords",
+  "DocumentUniverse",
+];
+
 test("src/index.js exports exactly the names it exported before the tree move", () => {
   assert.deepEqual(Object.keys(sdk).sort(), [...PUBLIC].sort());
+});
+
+test("js-indexus-sdk/query exports the query algorithms, and the root none of them", () => {
+  assert.deepEqual(Object.keys(query).sort(), [...QUERY].sort());
+  for (const name of QUERY) assert.equal(sdk[name], undefined, name);
 });
 
 test("the root re-exports the tree implementations, not copies", () => {

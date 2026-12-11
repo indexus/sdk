@@ -207,6 +207,8 @@ unknown: the walk does not ingest it as empty.
 
 Algorithms over the records and blocks a caller read: facets, histograms,
 BM25, exact and IVF vector search, presence masks, `selectRecords`. No I/O.
+Their entry point is `js-indexus-sdk/query` (`src/query/index.js`), not the
+root.
 
 ## 9. gpu
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DocumentUniverse } from "../index.js";
+import { DocumentUniverse } from "./index.js";
 
 for (const width of [0, 32, 33, 65]) {
   test("live mask boundaries at " + width, () => {

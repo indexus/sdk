@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { histogramQuantile, mergeNumericHistograms, numericHistogram } from "../index.js";
+import { histogramQuantile, mergeNumericHistograms, numericHistogram } from "./index.js";
 
 const bounds = [0, 3, 6, 10];
 const of = rows => numericHistogram(rows, x => x, bounds);

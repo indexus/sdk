@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildBM25Index, mergeBM25Statistics } from "js-indexus-sdk";
+import { buildBM25Index, mergeBM25Statistics } from "js-indexus-sdk/query";
 
 const weights = { title: 2, body: 1 };
 const docs = [

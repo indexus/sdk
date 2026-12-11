@@ -71,7 +71,7 @@ the data service used by that example.
 ## Order selected records by an attribute
 
 ```js
-import { topByAttribute } from "js-indexus-sdk";
+import { topByAttribute } from "js-indexus-sdk/query";
 
 const rows = [{ id: "a", height: 4 }, { id: "b", height: 8 }, { id: "c" }];
 const tallest = topByAttribute(rows, row => row.height, { order: "desc", limit: 2 });
@@ -82,7 +82,7 @@ For lexicographic ordering select the fields in priority order. A missing
 value sorts last for its criterion. IDs and locations break remaining ties.
 
 ```js
-import { topByAttributes } from "js-indexus-sdk";
+import { topByAttributes } from "js-indexus-sdk/query";
 
 const top = topByAttributes(rows, [
   { select: row => row.category },
@@ -132,7 +132,7 @@ fields do not contribute to that field's document count or length. Rebuild the
 index when its documents change.
 
 ```js
-import { buildBM25Index, mergeBM25Statistics } from "js-indexus-sdk";
+import { buildBM25Index, mergeBM25Statistics } from "js-indexus-sdk/query";
 
 const weights = { title: 2, body: 1 };
 const west = buildBM25Index([{ id: "a", title: "tower" }], weights);
@@ -189,7 +189,7 @@ as a number array or numeric typed array. The caller selects the eligible
 rows and supplies each document key once.
 
 ```js
-import { exactKnn } from "js-indexus-sdk";
+import { exactKnn } from "js-indexus-sdk/query";
 
 function* selected(records) {
   for (const r of records) if (r.category === 7) yield r;
@@ -218,7 +218,7 @@ pass `identity: "location-id"` and include a location on each active hit.
 The result then carries both fields, with ID and location breaking score ties.
 
 ```js
-import { fuseRankings } from "js-indexus-sdk";
+import { fuseRankings } from "js-indexus-sdk/query";
 
 const view = { collection: "docs", snapshot: "backup-digest" };
 const hits = fuseRankings([
@@ -261,7 +261,8 @@ contained no live records there.
 
 | Path | Role |
 | --- | --- |
-| `src/index.js` | Main entry: tree, wire, `API`, `Network`, `GatewaySession`, `ContentAssets`, `Nearby`, the query algorithms |
+| `src/index.js` | Main entry: tree, wire, `API`, `Network`, `GatewaySession`, `ContentAssets`, `Nearby` |
+| `src/query/index.js` | `js-indexus-sdk/query`: facets, histograms, BM25, vector search, selections |
 | `src/map/index.js` | `js-indexus-sdk/map`: `createHeatmapPipeline`, `compose`, `AverageGridLayerWebGPU`, colour scales |
 | `src/map/heat/worker.js` | `js-indexus-sdk/map/heat-worker`: the dedicated worker of one heat pipeline |
 | `src/gpu/index.js` | `js-indexus-sdk/gpu`: device, kernels, frame |

@@ -58,6 +58,7 @@
     "./map": "./src/map/index.js",
     "./react": "./src/react/index.js",
     "./map/heat-worker": "./src/map/heat/worker.js",
+    "./query": "./src/query/index.js",
     "./gpu": "./src/gpu/index.js",
     "./store": "./src/store/index.js"
   },

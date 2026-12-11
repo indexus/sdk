@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { topByAttribute } from "js-indexus-sdk";
+import { topByAttribute } from "js-indexus-sdk/query";
 
 test("native full-sort oracle across limits, partitions, directions and missing values", () => {
   const rows = Array.from({ length: 311 }, (_, i) => ({

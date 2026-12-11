@@ -8,7 +8,7 @@ first centroid in input order. The SDK copies the centroid coordinates and
 retains references to the input rows. Keep those rows and vectors immutable.
 
 ```js
-import { buildIvfIndex } from "js-indexus-sdk";
+import { buildIvfIndex } from "js-indexus-sdk/query";
 
 const index = buildIvfIndex(rows, centroids);
 const { hits, centroidDistances, visitedRows, candidateDistances } =

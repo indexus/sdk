@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactKnn } from "js-indexus-sdk";
+import { exactKnn } from "js-indexus-sdk/query";
 
 test("matches full-sort distances for one-pass candidates and any top-k", () => {
   const docs = Array.from({ length: 193 }, (_, i) => ({

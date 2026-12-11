@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { documentFilter as f } from "../../src/index.js";
+import { documentFilter as f } from "../../src/query/index.js";
 
 const input = readFileSync(process.argv[2]);
 const rows = JSON.parse(input).features.map(x => x.properties);

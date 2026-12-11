@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { API, Network, exactKnn, numericHistogram, selectRecords } from "../../src/index.js";
+import { API, Network } from "../../src/index.js";
+import { exactKnn, numericHistogram, selectRecords } from "../../src/query/index.js";
 import { coreAvailable, startStack } from "./stack.mjs";
 
 const skip = coreAvailable() ? false : "no core checkout (set INDEXUS_CORE)";

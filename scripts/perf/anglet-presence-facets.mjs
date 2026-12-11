@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { numericFacet, presenceMasks } from "../../src/index.js";
+import { numericFacet, presenceMasks } from "../../src/query/index.js";
 
 const input = await readFile(process.argv[2]);
 const manifestHash = createHash("sha256").update(input).digest("hex");

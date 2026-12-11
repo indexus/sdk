@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { topByAttributes } from "js-indexus-sdk";
+import { topByAttributes } from "js-indexus-sdk/query";
 
 test("mixed directions, missing values, repeated IDs and partitioned top-k", () => {
   const rows = Array.from({ length: 493 }, (_, i) => ({

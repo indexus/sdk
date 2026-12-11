@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fuseRankings } from "js-indexus-sdk";
+import { fuseRankings } from "js-indexus-sdk/query";
 
 const ranking = (ids, weight = 1) => ({
   collection: "docs", snapshot: "revision-1", weight, hits: ids.map(id => ({ id })),

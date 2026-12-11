@@ -216,7 +216,7 @@ must have the threshold's type. String order uses Unicode code points.
 A missing, null or empty array has no matching element.
 
 ```js
-import { documentFilter as f } from "js-indexus-sdk";
+import { documentFilter as f } from "js-indexus-sdk/query";
 const eligible = rows.filter(f.and(
   f.oneOf(row => row.category, ["house", "shop"]),
   f.or(f.missing(row => row.tags), f.not(f.contains(row => row.tags, "hidden"))),

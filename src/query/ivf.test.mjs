@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {buildIvfIndex,exactKnn} from "../index.js";
+import {buildIvfIndex,exactKnn} from "./index.js";
 
 test("partial probes can miss filtered neighbors; all probes match the independent full sort",()=>{
   const rows=[{id:"a",vector:[0],live:false},{id:"b",vector:[9],live:true},

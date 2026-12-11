@@ -1,6 +1,7 @@
 // The public surface of the SDK, by layer (docs/layers.md): tree, wire, api,
-// network, asset, walk, query. The GPU, the map and React have their own
-// entry points (./gpu, ./map, ./react, ./map/heat-worker, ./store).
+// network, asset, walk. The query algorithms, the GPU, the map and React have
+// their own entry points (./query, ./gpu, ./map, ./react, ./map/heat-worker,
+// ./store).
 
 // tree: addresses, spaces, sums and the algebra of typed columns
 export {
@@ -52,20 +53,3 @@ export { ContentAssets, contentAssetLocation } from "./asset/index.js";
 
 // walk: the nearest records, ring by ring
 export { Nearby } from "./walk/nearby/index.js";
-
-// query: algorithms over the records and blocks a caller read
-export { numericFacet, scalarFacet } from "./query/facets.js";
-export { groupCounts, limitPerGroup } from "./query/groupCounts.js";
-export { numericStats } from "./query/numericStats.js";
-export { numericHistogram, mergeNumericHistograms, histogramQuantile } from "./query/numericHistogram.js";
-export { fuseRankings } from "./query/fuseRankings.js";
-export { presenceMasks } from "./query/presence.js";
-export { buildBM25Index, mergeBM25Statistics } from "./query/bm25.js";
-export { exactSparseDot } from "./query/exactSparseDot.js";
-export { exactMaxSim } from "./query/exactMaxSim.js";
-export { buildIvfIndex } from "./query/ivf.js";
-export { exactKnn } from "./query/exactKnn.js";
-export { topByAttribute, topByAttributes } from "./query/topByAttribute.js";
-export { documentFilter } from "./query/documentFilter.js";
-export { selectRecords } from "./query/selectRecords.js";
-export { DocumentUniverse } from "./query/documentUniverse.js";

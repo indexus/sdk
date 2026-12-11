@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { groupCounts, limitPerGroup } from "../index.js";
+import { groupCounts, limitPerGroup } from "./index.js";
 
 test("counts full tuples with missing columns and deterministic scalar order", () => {
   const rows = [

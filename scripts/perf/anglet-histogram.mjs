@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { histogramQuantile, mergeNumericHistograms, numericHistogram } from "../../src/index.js";
+import { histogramQuantile, mergeNumericHistograms, numericHistogram } from "../../src/query/index.js";
 
 const data = readFileSync(process.argv[2]);
 const rows = JSON.parse(data).features;

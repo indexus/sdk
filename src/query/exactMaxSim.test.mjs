@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exactMaxSim } from "../index.js";
+import { exactMaxSim } from "./index.js";
 
 test("matches exhaustive enumeration of every assignment of query to document tokens", () => {
   // The reference considers the Cartesian product of token assignments.
