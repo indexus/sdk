@@ -9,10 +9,10 @@ test("partial probes can miss filtered neighbors; all probes match the independe
   const index=buildIvfIndex(rows.values(),centers);
   centers[0][0]=99;
   const filter=r=>r.live;
-  assert.deepEqual(index.search([4],{filter,limit:3}),{hits:[{id:"d",distance_squared:1}],
+  assert.deepEqual(index.search([4],{filter,limit:3}),{hits:[{id:"d",distanceSquared:1}],
     centroidDistances:2,candidateDistances:1,visitedRows:2});
   const result=index.search([4],{filter,limit:3,probes:2});
-  assert.deepEqual(result.hits,[{id:"d",distance_squared:1},{id:"c",distance_squared:16},{id:"b",distance_squared:25}]);
+  assert.deepEqual(result.hits,[{id:"d",distanceSquared:1},{id:"c",distanceSquared:16},{id:"b",distanceSquared:25}]);
   assert.deepEqual(result.hits,exactKnn(rows.filter(filter),[4]));
   assert.equal(result.candidateDistances,3);
   assert.equal(result.visitedRows,4);

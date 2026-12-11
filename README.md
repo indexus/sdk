@@ -197,7 +197,7 @@ function* selected(records) {
 const nearest = exactKnn(selected([
   { id: "a", category: 7, vector: [3, 4] },
   { id: "b", category: 8, vector: [0, 0] },
-]), [0, 0], { limit: 10 }); // [{ id: "a", distance_squared: 25 }]
+]), [0, 0], { limit: 10 }); // [{ id: "a", distanceSquared: 25 }]
 ```
 
 The query returns up to the requested limit in ascending squared Euclidean
@@ -205,10 +205,10 @@ distance, then ID and location order. It consumes the iterable once, computes
 every eligible distance, and holds at most twice the requested limit in
 candidate hits. Short, empty and exhausted iterables yield all available
 matches. Set `metric: "cosine"` for ascending cosine distance (1 minus cosine
-similarity). Each hit then carries `cosine_distance` in [0, 2]. This option
+similarity). Each hit then carries `cosineDistance` in [0, 2]. This option
 requires nonzero query and candidate vectors. It reuses two width-sized
-buffers during the scan. The default `metric: "l2_squared"` retains
-`distance_squared` and accepts zero vectors. Non-finite coordinates and inconsistent vector widths raise errors.
+buffers during the scan. The default `metric: "l2Squared"` retains
+`distanceSquared` and accepts zero vectors. Non-finite coordinates and inconsistent vector widths raise errors.
 
 ## Fuse document rankings
 

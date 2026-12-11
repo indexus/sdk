@@ -45,10 +45,10 @@ function cosineDistance(vector, unitQuery, scratch, id) {
 }
 
 /** Exact top-k over the caller's eligible candidates, ordered by distance then key. */
-export function exactKnn(candidates, query, { limit = 10, metric = "l2_squared" } = {}) {
-  if (metric !== "l2_squared" && metric !== "cosine") throw new RangeError("Unknown kNN metric");
+export function exactKnn(candidates, query, { limit = 10, metric = "l2Squared" } = {}) {
+  if (metric !== "l2Squared" && metric !== "cosine") throw new RangeError("Unknown kNN metric");
   const cosine = metric === "cosine";
-  const field = cosine ? "cosine_distance" : "distance_squared";
+  const field = cosine ? "cosineDistance" : "distanceSquared";
   const hits = new TopK(limit, (a, b) => a[field] - b[field] ||
     compareIds(a.id, b.id) || compareIds(a.location ?? "", b.location ?? ""));
   if (!vectorLike(query) || query.length === 0) throw new TypeError("Expected a nonempty query vector");

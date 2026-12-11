@@ -53,11 +53,11 @@ const filter = (row) => row.bucket === 3;
 function oracle(query) {
   return eligible
     .map(({ id, vector }) => {
-      let distance_squared = 0;
-      for (let j = 0; j < vector.length; j++) distance_squared += (vector[j] - query[j]) ** 2;
-      return { id, distance_squared };
+      let distanceSquared = 0;
+      for (let j = 0; j < vector.length; j++) distanceSquared += (vector[j] - query[j]) ** 2;
+      return { id, distanceSquared };
     })
-    .sort((a, b) => a.distance_squared - b.distance_squared || a.id.localeCompare(b.id))
+    .sort((a, b) => a.distanceSquared - b.distanceSquared || a.id.localeCompare(b.id))
     .slice(0, 10);
 }
 const methods = ["exact", 4, 16, 64, "subset16"];

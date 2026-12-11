@@ -10,7 +10,7 @@ test("matches the Python BM25 + kNN fixture and ignores raw method scores", () =
   const text = ranking(["a", "c"], 2);
   const vector = ranking(["b", "c", "a"]);
   text.hits[1].score = 999;
-  vector.hits[0].distance_squared = 0;
+  vector.hits[0].distanceSquared = 0;
   const input = [text, vector];
   const copy = structuredClone(input);
   assert.deepEqual(fuseRankings(input), [

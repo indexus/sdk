@@ -12,8 +12,8 @@ test("matches full-sort distances for one-pass candidates and any top-k", () => 
     for (const d of docs) if (d.include) yield d;
   }
   const expected = docs.filter(d => d.include).map(({ id, vector: [x, y] }) => ({
-    id, distance_squared: (x - 2) ** 2 + (y - 3) ** 2,
-  })).sort((a, b) => a.distance_squared - b.distance_squared || a.id.localeCompare(b.id));
+    id, distanceSquared: (x - 2) ** 2 + (y - 3) ** 2,
+  })).sort((a, b) => a.distanceSquared - b.distanceSquared || a.id.localeCompare(b.id));
   for (const limit of [1, 5, 10, 1000]) {
     assert.deepEqual(exactKnn(selected(), Float64Array.of(2, 3), { limit }), expected.slice(0, limit));
   }
@@ -27,9 +27,9 @@ test("ties follow document ID then location including across a top-k cutoff", ()
     id, location: String(4 - i), vector: [0],
   }));
   assert.deepEqual(exactKnn(docs, [0], { limit: 3 }), [
-    { id: "a", location: "0", distance_squared: 0 },
-    { id: "a", location: "1", distance_squared: 0 },
-    { id: "b", location: "2", distance_squared: 0 },
+    { id: "a", location: "0", distanceSquared: 0 },
+    { id: "a", location: "1", distanceSquared: 0 },
+    { id: "b", location: "2", distanceSquared: 0 },
   ]);
   assert.deepEqual(exactKnn(docs, [0]).map(h => h.id), ["a", "a", "b", "\ue000", "\u{10000}"]);
 });
@@ -56,14 +56,14 @@ test("cosine top-k matches an exhaustive dot-product oracle and keeps determinis
   })).sort((a,b)=>a.distance-b.distance||(a.id<b.id?-1:1)).slice(0,7);
   const hits=exactKnn(docs.values(),query,{metric:"cosine",limit:7});
   assert.deepEqual(hits.map(h=>h.id),oracle.map(h=>h.id));
-  hits.forEach((h,i)=>assert.ok(Math.abs(h.cosine_distance-oracle[i].distance)<1e-14));
+  hits.forEach((h,i)=>assert.ok(Math.abs(h.cosineDistance-oracle[i].distance)<1e-14));
   const tied = ["b","a","a"].map((id,i)=>({id,location:String(3-i),vector:[0,2]}));
-  assert.deepEqual(exactKnn(tied,[0,1],{metric:"cosine",limit:1}),[{id:"a",location:"1",cosine_distance:0}]);
-  assert.deepEqual(exactKnn(docs,query,{metric:"l2_squared"}),exactKnn(docs,query));
+  assert.deepEqual(exactKnn(tied,[0,1],{metric:"cosine",limit:1}),[{id:"a",location:"1",cosineDistance:0}]);
+  assert.deepEqual(exactKnn(docs,query,{metric:"l2Squared"}),exactKnn(docs,query));
 });
 
 test("cosine handles extreme scales and tiny angles; zero norms and invalid metrics reject", () => {
-  const distance=(query,vector)=>exactKnn([{id:"a",vector}],query,{metric:"cosine"})[0].cosine_distance;
+  const distance=(query,vector)=>exactKnn([{id:"a",vector}],query,{metric:"cosine"})[0].cosineDistance;
   const low=Number.MIN_VALUE, high=Number.MAX_VALUE;
   assert.equal(distance([high, high],[low,low]),0);
   assert.equal(distance([high,0],[-low,0]),2);
