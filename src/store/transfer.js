@@ -4,20 +4,10 @@
 // thread decodes the headers again; a section is recognised by its offset.
 
 import { ROOT } from "../tree/alphabet.js";
-import { decodeBlocks } from "../wire/block.js";
+import { decodeBlocks, sectionOffset } from "../wire/block.js";
 
 /** @typedef {import("../wire/block.js").RowsBlock} RowsBlock */
 /** @typedef {{ handle: number, zone: string, offset: number, byteLength: number }} Section */
-
-// core/docs/protocol/wire-block.md: section header, rows header, then the
-// parent padded to 4 bytes, then the keys.
-const SECTION_HEADER_BYTES = 8;
-const ROWS_HEADER_BYTES = 12;
-
-function sectionOffset(block) {
-  const parentBytes = (block.parent.length + 3) & ~3;
-  return block.keys.byteOffset - parentBytes - ROWS_HEADER_BYTES - SECTION_HEADER_BYTES;
-}
 
 /**
  * Worker side, before the transfer.

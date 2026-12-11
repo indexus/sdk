@@ -47,6 +47,16 @@ function pad8(n) {
  */
 
 /**
+ * The offset in its body of a rows section decoded by decodeBlocks: section
+ * header, rows header, then the parent padded to 4 bytes, then the keys.
+ * @param {RowsBlock} block
+ */
+export function sectionOffset(block) {
+  const parentBytes = pad4(block.parent.length);
+  return block.keys.byteOffset - parentBytes - ROWS_HEADER_BYTES - SECTION_HEADER_BYTES;
+}
+
+/**
  * @param {ArrayBuffer | Uint8Array} buffer whole IXB2 body; a view must start
  *   on a 4-byte boundary of its buffer, 8 when metrics are f64
  * @returns {{ blocks: RowsBlock[], redirects: Redirect[], unresolved: string[], columns: number[] | null }}

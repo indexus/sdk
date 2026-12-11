@@ -4,7 +4,7 @@ import { test } from "node:test";
 
 import { createZoneIndex, zoneLevels } from "./zones.js";
 import { combineColumns, resetColumns } from "./columns.js";
-import { foldInCellOrder, liftValue } from "../tree/description.js";
+import { foldInCellOrder, liftValue } from "../tree/algebra.js";
 import { normalizeHeat } from "../gpu/pack.js";
 
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";

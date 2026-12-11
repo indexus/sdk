@@ -1,5 +1,7 @@
-// GET /children: the child characters of a zone held on this peer, one byte each.
-import { checkLocation, checkName, ROUTING_ALPHABET, ROOT } from "../tree/alphabet.js";
+// GET /children: the child characters of a zone held on this peer, decoded by
+// wire/children.js.
+import { checkLocation, checkName } from "../tree/alphabet.js";
+import { decodeChildren } from "../wire/children.js";
 import { peerUrl, requestPeer } from "./transport.js";
 
 /**
@@ -15,9 +17,5 @@ export async function readChildren(protocol, peer, collection, zone, options = {
     options,
     { params: { collection, zone }, redirect: "error" },
   );
-  const bytes = new Uint8Array(data);
-  const chars = new Set(String.fromCharCode(...bytes));
-  if (chars.size !== bytes.length || [...chars].some((c) => !ROUTING_ALPHABET.includes(c)))
-    throw new Error("children: not one character of the alphabet per byte");
-  return [...chars].map((c) => (zone === ROOT ? c : zone + c));
+  return decodeChildren(new Uint8Array(data), zone);
 }

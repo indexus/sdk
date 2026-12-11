@@ -49,7 +49,7 @@ export function refineXyz(space, xyz, level, digit, bits) {
 /**
  * @param {import("../tree/space.js").Space} space
  * @param {{ kinds?: string[] }} [options] the column kinds of the collection
- *   (its description's schema, tree/description.js); without them every
+ *   (its description's schema, tree/algebra.js); without them every
  *   column is a sum
  */
 export function createZoneIndex(space, options = {}) {

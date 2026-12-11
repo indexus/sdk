@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {mergeSubtreeFingerprints as merge} from "./subtreeFingerprint.js";
+import {mergeSubtreeFingerprints as merge} from "./fingerprint.js";
 const raw = (sum, count) => ({algorithm:"sha256-add256-v1", sum:sum.padStart(64,"0"), count});
 test("summaries compose over disjoint rows with carry, wrap and exact counts", () => {
   const a = raw("f".repeat(64), "9007199254740993");

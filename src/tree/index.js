@@ -21,11 +21,8 @@ export { Record } from "./record.js";
 export { Zone } from "./zone.js";
 export { Collection, buildCollectionAndSpace } from "./collection.js";
 export * from "./sum.js";
+export { FINGERPRINT_ALGORITHM, mergeSubtreeFingerprints } from "./fingerprint.js";
 export {
-  decodeDescription,
-  encodeDescription,
-  descriptionName,
-  verifyDescription,
   isTyped,
   cellOrder,
   compareCellOrder,
@@ -33,4 +30,4 @@ export {
   liftValue,
   combineValues,
   foldInCellOrder,
-} from "./description.js";
+} from "./algebra.js";

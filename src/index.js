@@ -2,7 +2,7 @@
 // network, asset, walk, query. The GPU, the map and React have their own
 // entry points (./gpu, ./map, ./react, ./map/heat-worker, ./store).
 
-// tree: addresses, spaces, sums and collection descriptions
+// tree: addresses, spaces, sums and the algebra of typed columns
 export {
   ROOT,
   ROUTING_ALPHABET,
@@ -27,21 +27,15 @@ export {
   sumSubtract,
   sumOf,
 } from "./tree/sum.js";
-export {
-  decodeDescription,
-  descriptionName,
-  verifyDescription,
-  isTyped,
-  cellOrder,
-  combineValues,
-  foldInCellOrder,
-} from "./tree/description.js";
+export { isTyped, cellOrder, combineValues, foldInCellOrder } from "./tree/algebra.js";
+export { mergeSubtreeFingerprints } from "./tree/fingerprint.js";
 
-// wire: IXB2 blocks, IXRB records, IXN1 peers
+// wire: IXB2 blocks, IXRB records, IXN1 peers, IXC1 collection descriptions
 export { decodeBlocks, BLOCK_CONTENT_TYPE } from "./wire/block.js";
 export { decodeRecords, encodeRecords, RECORDS_CONTENT_TYPE } from "./wire/records.js";
 export { Peer, decodePeers, encodePeers } from "./wire/peers.js";
 export { encodeUrl64, decodeUrl64 } from "./wire/url64.js";
+export { decodeDescription, descriptionName, verifyDescription } from "./wire/collection.js";
 
 // api: one function per route
 export { API } from "./api/index.js";
@@ -75,4 +69,3 @@ export { topByAttribute, topByAttributes } from "./query/topByAttribute.js";
 export { documentFilter } from "./query/documentFilter.js";
 export { selectRecords } from "./query/selectRecords.js";
 export { DocumentUniverse } from "./query/documentUniverse.js";
-export { mergeSubtreeFingerprints } from "./query/subtreeFingerprint.js";

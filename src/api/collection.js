@@ -1,7 +1,7 @@
 // GET /collection/<name>: the collection's description (IXC1), verified
 // against its name, or null for a collection without one.
 import { peerUrl, requestPeer } from "./transport.js";
-import { verifyDescription } from "../tree/description.js";
+import { verifyDescription } from "../wire/collection.js";
 
 export async function readCollection(protocol, peer, name, options = {}) {
   try {

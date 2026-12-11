@@ -8,7 +8,7 @@ A layer imports only the layers above it in this list.
 | # | Layer | Directory | Question it answers |
 |---|-------|-----------|---------------------|
 | 1 | tree    | `src/tree/`    | Where is it in the binary tree? |
-| 2 | wire    | `src/wire/`    | Which bytes, in which format? (IXB2, IXRB, IXN1, url64) |
+| 2 | wire    | `src/wire/`    | Which bytes, in which format? (IXB2, IXRB, IXN1, IXC1, fingerprint, children, url64) |
 | 3 | api     | `src/api/`     | Which route of a peer, and what does its answer mean? |
 | 4 | store   | `src/store/`   | Which blocks do we hold, within which budget? |
 | 5 | network | `src/network/` | Which peer do we ask, and what did this session already read? |
@@ -53,6 +53,8 @@ export class Space;                // coordinates <-> location, bounds, xyz
 export class Spherical, Linear;    // dimensions
 export /* masks, offsets */;
 export sumCount, sumMetrics, sumEqual, sumCountEqual, sumAdd, sumSubtract, sumOf; // wire.Sum algebra
+export FINGERPRINT_ALGORITHM, mergeSubtreeFingerprints; // subtree content sums (fingerprint.js)
+export isTyped, cellOrder, combineValues, foldInCellOrder, ...; // typed columns (algebra.js)
 export class Record, Zone, Collection;
 ```
 
@@ -64,9 +66,12 @@ is defined at every level up to `SETS_PRECISION` (32) and beyond. See
 
 ## 2. wire
 
-The formats, byte for byte with the node: `wire/block.js` (IXB2),
-`wire/records.js` (IXRB version 4), `wire/peers.js` (IXN1 and `Peer`),
-`wire/url64.js`. No I/O.
+Every format, byte for byte with the node (`core/internal/wire`):
+`wire/block.js` (IXB2), `wire/records.js` (IXRB version 4), `wire/peers.js`
+(IXN1 and `Peer`), `wire/collection.js` (IXC1 collection descriptions),
+`wire/fingerprint.js` (the 104 bytes of `/fingerprint`), `wire/children.js`
+(one byte per child of `/children`), `wire/url64.js`. No I/O. `api/` holds
+the routes only and decodes through these.
 
 ```js
 /**
@@ -201,8 +206,7 @@ unknown: the walk does not ingest it as empty.
 ## 8. query
 
 Algorithms over the records and blocks a caller read: facets, histograms,
-BM25, exact and IVF vector search, presence masks, `selectRecords`,
-subtree fingerprints. No I/O.
+BM25, exact and IVF vector search, presence masks, `selectRecords`. No I/O.
 
 ## 9. heat
 

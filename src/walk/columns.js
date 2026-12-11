@@ -1,5 +1,5 @@
 // How the walk combines the columns of the rows it gathers, by kind
-// (tree/description.js). Without kinds every column is a sum, as before.
+// (tree/algebra.js). Without kinds every column is a sum, as before.
 //
 //   sum        adds, weighted by a visible fraction where the walk weighs
 //   min, max   keep their extreme; a partly visible row counts whole

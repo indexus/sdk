@@ -1,5 +1,5 @@
 // The public names of the SDK root, frozen before the address algebra moved
-// into src/tree. The collection description (tree/description.js) added its
+// into src/tree. The collection description (wire/collection.js) added its
 // reading functions. A move must not add, drop or rename one; a wave that retires
 // or adds a public name updates this list in the same commit.
 import assert from "node:assert/strict";
