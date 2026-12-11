@@ -7,12 +7,12 @@ import { putLru } from "../utilities/lru.js";
  * Must not await while peers are temporarily removed from the table.
  * @param {Uint8Array} id
  * @param {Set<string>} viaSet
- * @returns {import("../wire/peer.js").Peer | null}
+ * @returns {import("../wire/peers.js").Peer | null}
  */
 /**
  * Remember who served a zone, so the next read skips the redirect.
  * @param {string} cacheKey
- * @param {import("../wire/peer.js").Peer} peer
+ * @param {import("../wire/peers.js").Peer} peer
  */
 export function _rememberOwner(cacheKey, peer) {
   if (!peer) return;
@@ -24,7 +24,7 @@ export function _rememberOwner(cacheKey, peer) {
  * already tried on this read.
  * @param {string} cacheKey
  * @param {Set<string>} viaSet
- * @returns {import("../wire/peer.js").Peer | null}
+ * @returns {import("../wire/peers.js").Peer | null}
  */
 export function _knownOwner(cacheKey, viaSet) {
   const peer = this._owners.get(cacheKey);

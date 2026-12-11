@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import * as wire from "./wire.js";
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { encodeFixed, decodeFixed } from "../tree/alphabet.js";
 import { encodeUrl64 } from "../utilities/url64.js";
 const path = new URL("./testdata/peer-wire.json", import.meta.url),

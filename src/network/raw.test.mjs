@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 
 import { Network } from "./index.js";
 import { getSets as wireGetSets } from "../api/getSets.js";
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { BLOCK_CONTENT_TYPE, suffixAt } from "../wire/block.js";
 import { zoneKey } from "../tree/alphabet.js";
 import { encodeBlocks } from "../store/testkit.mjs";

@@ -1,0 +1,26 @@
+{
+  "clientReady": true,
+  "contacts": [
+    {
+      "name": "00420mG51WS82GeB",
+      "scheme": "http",
+      "port": 21000,
+      "ip": "10.0.0.1",
+      "ips": [
+        "10.0.0.1",
+        "192.168.1.4"
+      ],
+      "cert": "{\"node\":\"00420mG51WS82GeB\",\"sig\":\"AAAA\"}"
+    },
+    {
+      "name": "7v5vgiuL5hO15-zU",
+      "scheme": "https",
+      "port": 443,
+      "ip": "fd00::2",
+      "ips": [
+        "fd00::2"
+      ],
+      "cert": ""
+    }
+  ]
+}

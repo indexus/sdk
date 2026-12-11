@@ -29,7 +29,7 @@ export {
 export { Local } from "./local/index.js"; // Nearby — nearest items, ring by ring
 
 // Networking
-export { Peer } from "./wire/peer.js";
+export { Peer } from "./wire/peers.js";
 export { Network } from "./network/index.js";
 
 // API

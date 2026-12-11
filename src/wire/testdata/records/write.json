@@ -1,0 +1,40 @@
+{
+  "collection": "golden",
+  "records": [
+    {
+      "location": "7Bxy",
+      "id": "tree-1",
+      "requestId": "r-0001",
+      "delete": false,
+      "binary": true,
+      "weight": 2,
+      "metrics": [
+        1.5
+      ],
+      "payloadHex": "0102030405"
+    },
+    {
+      "location": "7Bxz",
+      "id": "tree-2",
+      "requestId": "r-0002",
+      "delete": false,
+      "binary": false,
+      "weight": 0,
+      "metrics": [
+        3,
+        4
+      ],
+      "payloadHex": "7b2268223a31327d"
+    },
+    {
+      "location": "7C",
+      "id": "gone",
+      "requestId": "r-0003",
+      "delete": true,
+      "binary": false,
+      "weight": 0,
+      "metrics": [],
+      "payloadHex": ""
+    }
+  ]
+}

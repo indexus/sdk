@@ -14,5 +14,5 @@ export async function getContentRecords(protocol, peer, collection, location, li
     options,
     { timeout: 30000, binaryContentType: RECORDS_CONTENT_TYPE },
   );
-  return decodeRecords(collection, data, limit);
+  return decodeRecords(data, limit).map((r) => ({ collection, ...r }));
 }

@@ -24,7 +24,7 @@ function ingressFromHeaders(headers) {
  * (a node older than IXB2) is a read error.
  *
  * @param {string} protocol
- * @param {import("../wire/peer.js").Peer} peer
+ * @param {import("../wire/peers.js").Peer} peer
  * @param {string} collection
  * @param {string[]} locations
  * @param {{

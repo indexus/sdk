@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { Set as SetEntity } from "../tree/set.js";
 import { withBlocks } from "./stub.testkit.mjs";
 

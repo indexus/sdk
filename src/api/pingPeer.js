@@ -1,4 +1,4 @@
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { peerUrl, requestPeer } from "./transport.js";
 
 /** Bootstrap discovery is bounded by the same deadline as other RPCs. */

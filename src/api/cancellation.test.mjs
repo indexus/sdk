@@ -9,7 +9,7 @@ import { getContentRecords } from "./getContentRecords.js";
 import { addItem } from "./addItem.js";
 import { deleteItem } from "./deleteItem.js";
 import { pingPeer } from "./pingPeer.js";
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 
 const requests = [
   ["getSets", (peer, options) => getSets("http", peer, "collection", ["a"], options)],

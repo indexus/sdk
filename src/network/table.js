@@ -1,4 +1,4 @@
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { BinarySearchTree } from "../tree/binarySearchTree.js";
 
 function checkId(id, what = "id") {

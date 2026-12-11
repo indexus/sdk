@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { Table } from "./table.js";
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 
 const peer = (name) => Object.assign(Object.create(Peer.prototype), { _hash: name });
 

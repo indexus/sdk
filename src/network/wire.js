@@ -5,7 +5,7 @@ import { now } from "./helpers.js";
 
 /**
  * @param {"start"|"end"} phase
- * @param {import("../wire/peer.js").Peer | null} peer
+ * @param {import("../wire/peers.js").Peer | null} peer
  * @param {{
  *   method: string,
  *   ok?: boolean,
@@ -97,7 +97,7 @@ export function _emitActivity(phase, peer, meta) {
 
 /**
  * @template T
- * @param {import("../wire/peer.js").Peer} peer
+ * @param {import("../wire/peers.js").Peer} peer
  * @param {string} method
  * @param {() => Promise<T>} fn
  * @param {{
@@ -144,7 +144,7 @@ export async function _withActivity(peer, method, fn, meta = {}) {
  * Run a peer call under the concurrency pool. Keys are unique so the
  * Throttler only limits parallelism (zone coalescing lives in `_inflight`).
  * @template T
- * @param {import("../wire/peer.js").Peer | null} peer
+ * @param {import("../wire/peers.js").Peer | null} peer
  * @param {string} method
  * @param {() => Promise<T>} fn
  * @param {object} [meta]

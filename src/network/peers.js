@@ -1,6 +1,6 @@
 // Who we know, and who answers first.
 
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { encodeFixed } from "../tree/alphabet.js";
 import { now, commonPrefixBits } from "./helpers.js";
 
@@ -111,7 +111,7 @@ export function _knownHashes() {
  * Route one discovered contact into the table. Peers this client already
  * failed to reach stay out: discovery answers name every node the mesh
  * knows, including ones only reachable from inside it.
- * @param {{ name?: string, hash?: string, ip?: string, port?: number } | import("../wire/peer.js").Peer} contact
+ * @param {{ name?: string, hash?: string, ip?: string, port?: number } | import("../wire/peers.js").Peer} contact
  * @param {Set<string>} [known] - hashes already in the table, updated in place
  * @returns {boolean} true when the table gained a peer
  */
@@ -145,7 +145,7 @@ export function _insertPeer(contact, known) {
  * other width falls outside every bucket and the answer comes back empty.
  * The session key is wider than a peer id: cut it to the width of the peer
  * being asked.
- * @param {import("../wire/peer.js").Peer} peer
+ * @param {import("../wire/peers.js").Peer} peer
  * @returns {string} Indexus-encoded origin, with the Go peer alphabet and width
  */
 export function _discoveryOrigin(peer) {
@@ -156,7 +156,7 @@ export function _discoveryOrigin(peer) {
  * Ask a known node for the peers nearest our session key and fold them into
  * the routing table. One round trip, and the same table both navigations
  * already route reads and writes from.
- * @param {import("../wire/peer.js").Peer | null} [from] - defaults to the ingress peer
+ * @param {import("../wire/peers.js").Peer | null} [from] - defaults to the ingress peer
  * @returns {Promise<number>} peers added
  */
 export async function discoverMesh(from = null) {
@@ -230,7 +230,7 @@ export function _maybeDiscoverMesh() {
  * Ping one bootstrap host. The contact is only known once the ping answers,
  * so the activity pair is emitted here rather than through _withActivity.
  * @param {string} host - `ip|port`
- * @returns {Promise<import("../wire/peer.js").Peer | null>} null when unreachable
+ * @returns {Promise<import("../wire/peers.js").Peer | null>} null when unreachable
  */
 export async function _pingHost(host) {
   const [ip, port] = host.split("|");

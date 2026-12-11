@@ -85,7 +85,7 @@ class Network {
     // Zone key → the peer that last answered it with data. The XOR guess does
     // not learn from an IXS1 redirect, so without this the same zone pays the
     // same extra hop on every read. Insertion-ordered, oldest evicted.
-    /** @type {Map<string, import("../wire/peer.js").Peer>} */
+    /** @type {Map<string, import("../wire/peers.js").Peer>} */
     this._owners = new Map();
     this._ownersMax = 4096;
 

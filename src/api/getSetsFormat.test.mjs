@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 
 import { getSets } from "./getSets.js";
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { BLOCK_CONTENT_TYPE, blocksToElements } from "../wire/block.js";
 
 const v1 = JSON.parse(readFileSync(new URL("./testdata/peer-wire.json", import.meta.url)));

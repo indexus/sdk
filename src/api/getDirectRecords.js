@@ -23,7 +23,7 @@ export async function getDirectRecords(protocol, peer, collection, location, lim
     RECORDS_CONTENT_TYPE,
   );
   if (status !== 200) throw new Error("Invalid direct record response");
-  const records = decodeRecords(collection, data, limit);
+  const records = decodeRecords(data, limit).map((r) => ({ collection, ...r }));
   const ids = new Set();
   for (const row of records) {
     if (row.metrics === null) row.metrics = [];

@@ -1,6 +1,6 @@
 // Ask the ingress or a peer, and follow a redirect.
 
-import { Peer } from "../wire/peer.js";
+import { Peer } from "../wire/peers.js";
 import { blocksToElements } from "../wire/block.js";
 import { zoneKey, zoneKeyID, parent, ROOT } from "../tree/alphabet.js";
 import { abelianTotal } from "../tree/abelian.js";
@@ -174,7 +174,7 @@ export async function _fetchSetsDirect(collection, stillMissing, _refresh, signa
     await this._discoverThinTable();
   }
 
-  /** @type {Map<string, { via: Set<string>, probe: string, peer: import("../wire/peer.js").Peer | null }>} */
+  /** @type {Map<string, { via: Set<string>, probe: string, peer: import("../wire/peers.js").Peer | null }>} */
   const pending = new Map();
   for (const location of stillMissing) {
     pending.set(location, {
@@ -189,7 +189,7 @@ export async function _fetchSetsDirect(collection, stillMissing, _refresh, signa
   const maxRounds = Math.max(8, this._attempts * stillMissing.length);
   for (let round = 0; round < maxRounds && pending.size > 0; round++) {
     checkRead(signal);
-    /** @type {Map<string, { peer: import("../wire/peer.js").Peer, locations: string[], via: string[], metrics?: "f32" | "f64" }>} */
+    /** @type {Map<string, { peer: import("../wire/peers.js").Peer, locations: string[], via: string[], metrics?: "f32" | "f64" }>} */
     const groups = new Map();
 
     for (const [location, state] of pending) {
@@ -250,14 +250,14 @@ export async function _fetchSetsDirect(collection, stillMissing, _refresh, signa
  * floor. Peers we failed to reach stay out, so a dead route is not re-pinned.
  *
  * @param {Array<{ location?: string, name?: string, ip?: string, port?: number }> | undefined} redirects
- * @returns {Map<string, import("../wire/peer.js").Peer>} location → peer to ask next
+ * @returns {Map<string, import("../wire/peers.js").Peer>} location → peer to ask next
  */
 export function _foldRedirects(redirects) {
-  /** @type {Map<string, import("../wire/peer.js").Peer>} */
+  /** @type {Map<string, import("../wire/peers.js").Peer>} */
   const byLocation = new Map();
   if (!redirects || redirects.length === 0) return byLocation;
 
-  /** @type {Map<string, import("../wire/peer.js").Peer>} */
+  /** @type {Map<string, import("../wire/peers.js").Peer>} */
   const byName = new Map();
   const known = this._knownHashes();
   let added = 0;
@@ -300,8 +300,8 @@ export function _foldRedirects(redirects) {
 
 /**
  * @param {string} collection
- * @param {{ peer: import("../wire/peer.js").Peer, locations: string[], via: string[], metrics?: "f32" | "f64" }} group
- * @param {Map<string, { via: Set<string>, probe: string, peer: import("../wire/peer.js").Peer | null }>} pending
+ * @param {{ peer: import("../wire/peers.js").Peer, locations: string[], via: string[], metrics?: "f32" | "f64" }} group
+ * @param {Map<string, { via: Set<string>, probe: string, peer: import("../wire/peers.js").Peer | null }>} pending
  * @param {import("./setsRaw.js").RawChunk} out takes the answers that carry
  *   rows, and the zones found empty
  */
