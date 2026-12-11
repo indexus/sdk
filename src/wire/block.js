@@ -53,7 +53,8 @@ function pad8(n) {
  */
 export function sectionOffset(block) {
   const parentBytes = pad4(block.parent.length);
-  return block.keys.byteOffset - parentBytes - ROWS_HEADER_BYTES - SECTION_HEADER_BYTES;
+  const rowsHeader = block.metricCount > 255 ? WIDE_ROWS_HEADER_BYTES : ROWS_HEADER_BYTES;
+  return block.keys.byteOffset - parentBytes - rowsHeader - SECTION_HEADER_BYTES;
 }
 
 /**

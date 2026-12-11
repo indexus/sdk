@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { decodeBlocks, suffixAt, blocksToElements, BLOCK_CONTENT_TYPE } from "./block.js";
+import { decodeBlocks, sectionOffset, suffixAt, blocksToElements, BLOCK_CONTENT_TYPE } from "./block.js";
 import { ROUTING_ALPHABET } from "../tree/index.js";
 
 const golden = JSON.parse(readFileSync(new URL("./testdata/basic.json", import.meta.url), "utf8"));
@@ -268,3 +268,22 @@ test("blocksToElements folds a location named by two sections", () => {
   assert.equal(merged.count(), 2);
   assert.deepEqual(merged.metrics(), v1View(6, 8, 10));
 });
+
+// A rows section is found again by its offset after a transfer: the offset
+// must land on its section header, narrow or wide (more than 255 metrics).
+for (const name of ["basic", "edges", "basic-f64", "columns", "wide", "wide-f64"]) {
+  test(`sectionOffset of ${name} lands on its rows section header`, () => {
+    const file = readFileSync(new URL(`./testdata/${name}.bin`, import.meta.url));
+    const copy = new Uint8Array(file.byteLength);
+    copy.set(file);
+    const view = new DataView(copy.buffer);
+    const { blocks } = decodeBlocks(copy.buffer);
+    assert.ok(blocks.length > 0);
+    for (const block of blocks) {
+      const at = sectionOffset(block);
+      const kind = view.getUint16(at + 4, true);
+      assert.equal(kind, block.metricCount > 255 ? 4 : 1, `${name}: kind at ${at}`);
+      assert.ok(at + view.getUint32(at, true) <= copy.byteLength);
+    }
+  });
+}
