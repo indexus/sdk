@@ -333,11 +333,10 @@ fill the remaining places. The client stops reading when it fills the result.
 
 ### Read from the roots of a known peer set
 
-`api.readObservedCollection("http", peers, collection, { maxRequests: 128, includePayloads: true })`
-discovers local children on each supplied peer, then reads each observed address
-once successfully, including interior nodes. Discovery requests uncertain children
-as well, because a tombstone can hide live siblings in the same storage range.
-This mode requires peers supporting `include_uncertain`. Only an ownership refusal (HTTP
+`network.readObservedCollection(peers, collection, { maxRequests: 128, payloads: true })`
+discovers local children on each supplied peer (`GET /children`), then reads each
+observed address once successfully (`GET /records?mode=local`), including interior
+nodes. Only an ownership refusal (HTTP
 409) tries another supplied peer. The same request budget covers discovery,
 record reads and these retries. Discovery and record errors reject the call.
 The SDK schedules independent discovery calls and direct reads on the client,
