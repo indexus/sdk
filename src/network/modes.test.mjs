@@ -59,7 +59,7 @@ test("the default mode is routed, through the ingress, with the routing key", as
   const api = stubApi({ childrenByLocation: { aa: ["aaX"] } });
   const net = await connected(api);
   assert.equal(net.mode, "routed");
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   assert.equal(api.requests[0].mode, undefined);
   assert.equal(api.requests[0].routingKey, true);
 });
@@ -79,9 +79,9 @@ test("a local session reads mode=local and follows redirects", async () => {
   // Seed the owner so redirect insert is not the only path.
   net.peers.insert(new Peer(NODE_B, ["10.0.0.2"], 21002, "10.0.0.2"));
 
-  const map = await net.readZones(COLLECTION, ["aa"]);
+  const children = await net.readZone(COLLECTION, "aa");
   assert.deepEqual(
-    map.get("aa").map((c) => c.hash()),
+    children.map((c) => c.hash()),
     ["aaX"],
   );
   assert.ok(api.requests.every((r) => r.mode === "local"));
@@ -91,8 +91,8 @@ test("a local session reads mode=local and follows redirects", async () => {
 test("a fresh read of a local session asks the owner again with mode=local", async () => {
   const api = stubApi({ childrenByLocation: { aa: ["aaX"] } });
   const net = await connected(api, { mode: "local" });
-  await net.readZones(COLLECTION, ["aa"]);
-  await net.readZones(COLLECTION, ["aa"], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, "aa");
+  await net.readZone(COLLECTION, "aa", { mode: "fresh", maxAge: 0 });
   assert.equal(api.requests.length, 2);
   assert.ok(api.requests.every((request) => request.mode === "local"));
 });
@@ -100,13 +100,13 @@ test("a fresh read of a local session asks the owner again with mode=local", asy
 test("a per-read mode: local on a routed session, fresh sent as such", async () => {
   const api = stubApi({ childrenByLocation: { aa: ["aaX"] } });
   const net = await connected(api);
-  await net.readZones(COLLECTION, ["aa"], { mode: "local" });
-  await net.readZones(COLLECTION, ["aa"], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, "aa", { mode: "local" });
+  await net.readZone(COLLECTION, "aa", { mode: "fresh", maxAge: 0 });
   assert.deepEqual(
     api.requests.map((r) => r.mode),
     ["local", "fresh"],
   );
-  await assert.rejects(net.readZones(COLLECTION, ["aa"], { mode: "deep" }), /mode/);
+  await assert.rejects(net.readZone(COLLECTION, "aa", { mode: "deep" }), /mode/);
 });
 
 test("local record reads follow the owner a 409 names and remember it", async () => {

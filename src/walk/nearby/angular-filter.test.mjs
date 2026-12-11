@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readZonesOf } from "./zones.testkit.mjs";
+import { readZoneOf } from "./zones.testkit.mjs";
 import { Nearby } from "./index.js";
 import { Collection, Space } from "../../tree/index.js";
 import { Record } from "../../tree/record.js";
@@ -91,7 +91,7 @@ test("Nearby paginated search matches exhaustive oracle across North wraparound,
   const { records, children } = buildTree(name, space, points);
   const network = {
     concurrency: 4,
-    readZones: readZonesOf(async (_name, location) => children.get(location) ?? []),
+    readZone: readZoneOf(async (_name, location) => children.get(location) ?? []),
   };
 
   const cases = [

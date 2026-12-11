@@ -62,14 +62,14 @@ test("a local read on an empty table leaves its zone unresolved and uncached", a
 
   const cold = await net.readBlocks(COLLECTION, [ZONE]);
   assert.deepEqual(cold.unresolved, [ZONE]);
-  assert.equal((await net.readZones(COLLECTION, [ZONE])).has(ZONE), false, "unknown, not empty");
+  assert.equal(await net.readZone(COLLECTION, ZONE), null, "unknown, not empty");
   assert.equal(net.stats().cacheZones, 0, "an unresolved zone is not cached");
 
   // Peer table grows (owner appears).
   net.peers.insert(new Peer(OWNER, ["127.0.0.1"], 21001, "127.0.0.1"));
 
-  const warm = await net.readZones(COLLECTION, [ZONE]);
-  assert.equal(warm.get(ZONE)?.length, 1, "retry after peers appear succeeds");
+  const warm = await net.readZone(COLLECTION, ZONE);
+  assert.equal(warm?.length, 1, "retry after peers appear succeeds");
   assert.ok(calls.sets >= 1, "owner was dialled");
 });
 
@@ -100,8 +100,8 @@ test("a non-empty cached zone is not erased by a later empty wire answer", async
   });
   await net.whenReady();
 
-  const warm = await net.readZones(COLLECTION, [ZONE]);
-  assert.equal(warm.get(ZONE)?.length, 1);
+  const warm = await net.readZone(COLLECTION, ZONE);
+  assert.equal(warm?.length, 1);
   const cache = net.reads.cache;
   assert.ok(cache.get(KEY)?.answer);
 
@@ -137,7 +137,7 @@ test("a table that grows forgets the zones read empty", async () => {
   });
   await net.whenReady();
 
-  await net.readZones(COLLECTION, ["orphan"]);
+  await net.readZone(COLLECTION, "orphan");
   const key = ZoneCache.key(COLLECTION, "orphan", "f32");
   assert.equal(net.reads.cache.get(key)?.answer, null, "read empty");
 
@@ -178,13 +178,13 @@ for (const mode of ["local", "routed"]) {
       });
       await net.whenReady();
       // A routed read fails; a local one leaves the zone unresolved.
-      const first = await net.readZones(COLLECTION, [ZONE]).catch(() => null);
-      assert.equal(mode === "routed" ? first : first.has(ZONE), mode === "routed" ? null : false);
+      const first = await net.readZone(COLLECTION, ZONE).catch(() => "failed");
+      assert.equal(first, mode === "routed" ? "failed" : null);
       assert.equal(net.listPeers().length, 1);
       assert.equal(net.peers.rejected.has(BOOT), false);
       assert.equal(net.reads.cache.get(KEY), undefined);
       unavailable = false;
-      assert.equal((await net.readZones(COLLECTION, [ZONE])).get(ZONE)[0].count(), 7);
+      assert.equal((await net.readZone(COLLECTION, ZONE))[0].count(), 7);
     });
   }
 }

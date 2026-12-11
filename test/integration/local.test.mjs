@@ -170,7 +170,7 @@ test(
   "this session sees its own write at once, without waiting for its cache",
   { skip, timeout: 120000 },
   async () => {
-    // readZones keeps an answer until something says it changed: the session's own
+    // readZone keeps an answer until something says it changed: the session's own
     // writes and deletes say so for their zone and every zone above it. One node,
     // so the sums above a write are up to date as soon as the write returns.
     const single = await startStack({ nodes: 1 });
@@ -180,7 +180,7 @@ test(
       await session.whenReady();
       const C = "itestReadsWrite1";
       const total = async () =>
-        (await session.readZones(C, ["@"])).get("@").reduce((sum, zone) => sum + zone.count(), 0);
+        (await session.readZone(C, "@")).reduce((sum, zone) => sum + zone.count(), 0);
       await session.writeRecords(C, [{ location: "Q1", id: "a", metrics: [1] }]);
       assert.equal(await total(), 1);
       await session.writeRecords(C, [{ location: "Zz09abcdEFGH", id: "b", metrics: [2] }]);

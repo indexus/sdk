@@ -1,7 +1,9 @@
-// The batching of block reads: the readers of one collection in the same
-// microtask become one union of zones, cut into `/blocks` requests of at
-// most `maxZones`, run `maxParallel` at a time. A reader resolves with the
-// requests that carried its zones, merged, as soon as its own zones are in.
+// The batching of block reads: the readers of one collection and one plan
+// (route and metrics) in the same microtask become one union of zones, cut
+// into `/blocks` requests of at most `maxZones` (the node's limit for a plan
+// that is not the session's), run `maxParallel` at a time. A reader resolves
+// with the requests that carried its zones, merged, as soon as its own zones
+// are in.
 
 import { MAX_READ_LOCATIONS } from "../api/limits.js";
 import { checkRead, canceledRead } from "../api/transport.js";
@@ -38,7 +40,13 @@ export class BlockBatch {
    * @param {{
    *   maxZones?: number,
    *   maxParallel?: number,
-   *   request: (collection: string, zones: string[], fresh: boolean, signal: AbortSignal) => Promise<Outcome>,
+   *   request: (
+   *     collection: string,
+   *     zones: string[],
+   *     fresh: boolean,
+   *     signal: AbortSignal,
+   *     plan: object | null,
+   *   ) => Promise<Outcome>,
    * }} options
    */
   constructor({ maxZones = 128, maxParallel = 64, request }) {
@@ -46,7 +54,7 @@ export class BlockBatch {
     this.maxParallel = Math.max(1, Math.floor(maxParallel));
     this.request = request;
 
-    /** @type {Map<string, { union: Set<string>, waiters: WaiterEntry[], fresh: boolean }>} */
+    /** @type {Map<string, Bucket>} by plan and collection */
     this._pending = new Map();
     this._flushScheduled = false;
   }
@@ -58,19 +66,22 @@ export class BlockBatch {
    *   it is read once, and a fresher answer is never wrong for the readers
    *   that did not ask for it.
    * @param {AbortSignal} [signal]
+   * @param {{ key: string } | null} [plan] a read that is not the session's
+   *   merges only with the readers of the same plan, and goes as its plan says
    * @returns {Promise<Outcome>}
    */
-  submit(collection, zones, fresh = false, signal) {
+  submit(collection, zones, fresh = false, signal, plan = null) {
     try {
       checkRead(signal);
     } catch (error) {
       return Promise.reject(error);
     }
     return new Promise((resolve, reject) => {
-      let slot = this._pending.get(collection);
+      const key = plan ? `${plan.key}/${collection}` : collection;
+      let slot = this._pending.get(key);
       if (!slot) {
-        slot = { union: new Set(), waiters: [], fresh: false };
-        this._pending.set(collection, slot);
+        slot = { collection, plan, union: new Set(), waiters: [], fresh: false };
+        this._pending.set(key, slot);
       }
       if (fresh) slot.fresh = true;
       for (const zone of zones) slot.union.add(zone);
@@ -127,9 +138,7 @@ export class BlockBatch {
 
     try {
       await Promise.all(
-        [...snapshot.entries()].map(([collection, bucket]) =>
-          this._flushCollection(collection, bucket),
-        ),
+        [...snapshot.values()].map((bucket) => this._flushCollection(bucket.collection, bucket)),
       );
     } finally {
       if (this._pending.size > 0) {
@@ -140,7 +149,7 @@ export class BlockBatch {
 
   /**
    * @param {string} collection
-   * @param {{ union: Set<string>, waiters: WaiterEntry[], fresh?: boolean }} bucket
+   * @param {Bucket} bucket
    */
   async _flushCollection(collection, bucket) {
     try {
@@ -166,7 +175,9 @@ export class BlockBatch {
           dependents.get(location).push(waiter);
         }
       }
-      const chunks = chunkArray(unionList, this.maxZones);
+      // A plan's readers asked for one request each: they keep one request,
+      // up to the node's limit.
+      const chunks = chunkArray(unionList, bucket.plan ? MAX_READ_LOCATIONS : this.maxZones);
       bucket.active = new Set();
       for (let i = 0; i < chunks.length; i += this.maxParallel) {
         const wave = chunks.slice(i, i + this.maxParallel);
@@ -187,6 +198,7 @@ export class BlockBatch {
                 locations,
                 bucket.fresh === true,
                 chunk.controller.signal,
+                bucket.plan,
               );
             } catch (err) {
               error = err;
@@ -218,4 +230,14 @@ export class BlockBatch {
   }
 }
 
+/**
+ * @typedef {{
+ *   collection: string,
+ *   plan: object | null,
+ *   union: Set<string>,
+ *   waiters: WaiterEntry[],
+ *   fresh: boolean,
+ *   active?: Set<object>,
+ * }} Bucket
+ */
 /** @typedef {{ chunks: unknown[], remaining: Set<string>, settled: boolean, resolve: Function, reject: Function, cleanup: Function }} WaiterEntry */

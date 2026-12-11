@@ -95,7 +95,7 @@ test("discovered nodes are addressable for reads and writes", async () => {
   net.peers.routingKey = decodeFixed(NODE_C);
 
   assert.equal(net.peers.ingress().hash(), NODE_C);
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   assert.deepEqual(api.calls.sets, [NODE_C]);
 });
 
@@ -113,7 +113,7 @@ test("a node this client cannot reach is not rediscovered", async () => {
   net.peers.routingKey = decodeFixed(NODE_B);
   assert.equal(net.peers.ingress().hash(), NODE_B);
 
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   await settled(net);
 
   assert.equal(net.peers.ingress().hash(), BOOT);
@@ -125,8 +125,8 @@ test("discovery is throttled off the read path", async () => {
   const net = await connected(api, { discoveryIntervalMs: 100000 });
   assert.equal(api.calls.neighbors.length, 1);
 
-  await net.readZones(COLLECTION, ["aa"]);
-  await net.readZones(COLLECTION, ["bb"]);
+  await net.readZone(COLLECTION, "aa");
+  await net.readZone(COLLECTION, "bb");
   await settled(net);
 
   assert.equal(api.calls.neighbors.length, 1);
@@ -139,7 +139,7 @@ test("direct reads on a one-node table ask for neighbors at most once a minute",
   const before = api.calls.neighbors.length;
   // The stub answers nothing, so the reads end unresolved: only the
   // round trips matter here.
-  const read = (zone) => net.readZones(COLLECTION, [zone]).catch(() => null);
+  const read = (zone) => net.readZone(COLLECTION, zone).catch(() => null);
   for (const zone of ["aa", "bb", "cc", "dd"]) await read(zone);
   await settled(net);
   assert.equal(net.listPeers().length, 1, "the mesh is one node");
@@ -157,7 +157,7 @@ test("discovery=false keeps the bootstrap-only table", async () => {
   const api = stubApi();
   const net = await connected(api, { discovery: false });
 
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   await settled(net);
 
   assert.equal(api.calls.neighbors.length, 0);
@@ -171,7 +171,7 @@ test("an API without neighbors reads exactly as before", async () => {
   const api = stubApi({ withNeighbors: false });
   const net = await connected(api);
 
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   await settled(net);
 
   assert.deepEqual(

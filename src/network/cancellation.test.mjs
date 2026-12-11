@@ -42,8 +42,8 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   const { net, calls } = await network(),
     a = new AbortController(),
     b = new AbortController();
-  const first = net.readZones(collection, ["a"], { signal: a.signal });
-  const second = net.readZones(collection, ["a"], { signal: b.signal });
+  const first = net.readZone(collection, "a", { signal: a.signal });
+  const second = net.readZone(collection, "a", { signal: b.signal });
   const firstRejected = assert.rejects(first, { code: "ERR_CANCELED" });
   await turn();
   assert.equal(calls.length, 1);
@@ -51,9 +51,9 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   await firstRejected;
   assert.equal(calls[0].signal.aborted, false);
   calls[0].resolve();
-  assert.equal((await second).get("a").length, 1);
+  assert.equal((await second).length, 1);
   const c = new AbortController(),
-    last = net.readZones(collection, ["b"], { signal: c.signal });
+    last = net.readZone(collection, "b", { signal: c.signal });
   const lastRejected = assert.rejects(last, { code: "ERR_CANCELED" });
   await turn();
   c.abort();
@@ -63,20 +63,20 @@ test("one canceled consumer preserves a shared request; last consumer aborts and
   assert.equal(net.listPeers().length, 1);
   assert.equal(net.scheduler.status().active, 0);
   assert.equal(net.reads.inflight.size, 0);
-  const retry = net.readZones(collection, ["b"]);
+  const retry = net.readZone(collection, "b");
   await turn();
   calls[2].resolve();
-  assert.equal((await retry).get("b").length, 1);
+  assert.equal((await retry).length, 1);
 });
 
 test("canceling a queued read releases it without calling the peer", async () => {
   const { net, calls } = await network(),
     a = new AbortController(),
     b = new AbortController();
-  const first = net.readZones(collection, ["a"], { signal: a.signal });
+  const first = net.readZone(collection, "a", { signal: a.signal });
   const firstRejected = assert.rejects(first, { code: "ERR_CANCELED" });
   await turn();
-  const queued = net.readZones(collection, ["b"], { signal: b.signal });
+  const queued = net.readZone(collection, "b", { signal: b.signal });
   const queuedRejected = assert.rejects(queued, { code: "ERR_CANCELED" });
   await turn();
   assert.equal(net.scheduler.status().queued, 1);
@@ -93,7 +93,7 @@ test("canceling a queued read releases it without calling the peer", async () =>
 
 test("read deadline includes the queue and aborts the transport", async () => {
   const { net, calls } = await network();
-  const read = net.readZones(collection, ["a"], { timeoutMs: 30 });
+  const read = net.readZone(collection, "a", { timeoutMs: 30 });
   await assert.rejects(read, { code: "ETIMEDOUT" });
   await turn();
   assert.equal(calls[0].signal.aborted, true);
@@ -154,19 +154,23 @@ test("record consumers share cancellation ownership and never cache an aborted r
 
 test("canceling a fresh read preserves the previous cached zone", async () => {
   const { net, calls } = await network();
-  const warm = net.readZones(collection, ["a"]);
+  const warm = net.readZone(collection, "a");
   await turn();
   calls[0].resolve();
   await warm;
   const controller = new AbortController();
-  const refresh = net.readZones(collection, ["a"], { mode: "fresh", maxAge: 0, signal: controller.signal });
+  const refresh = net.readZone(collection, "a", {
+    mode: "fresh",
+    maxAge: 0,
+    signal: controller.signal,
+  });
   const rejected = assert.rejects(refresh, { code: "ERR_CANCELED" });
   await turn();
   controller.abort();
   await rejected;
   await turn();
-  const result = await net.readZones(collection, ["a"]);
-  assert.equal(result.get("a").length, 1);
+  const result = await net.readZone(collection, "a");
+  assert.equal(result.length, 1);
   assert.equal(calls.length, 2, "warm result remains usable without another request");
 });
 

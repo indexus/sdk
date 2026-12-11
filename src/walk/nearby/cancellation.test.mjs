@@ -14,7 +14,7 @@ for (const records of [false, true])
         resolve = yes;
       });
     };
-    const network = records ? { readRecords: read } : { readZones: read };
+    const network = records ? { readRecords: read } : { readZone: read };
     const context = { options: { signal: controller.signal }, network };
     const promise = expand.call(context, new Zone("demo", "a", 3, [3]), () =>
       assert.fail("canceled result was ingested"),

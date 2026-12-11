@@ -1,6 +1,6 @@
 # Read lifetime
 
-`Network.readBlocks`, `readZones` and `readRecords` (with or without
+`Network.readBlocks`, `readZone` and `readRecords` (with or without
 `cache`) accept `{signal, timeoutMs}` options.
 The default total deadline is 15 seconds, including queueing and redirects.
 Each HTTP request also keeps its own 15-second timeout (30 seconds for

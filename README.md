@@ -244,9 +244,10 @@ itself and asks each with `mode=local`). Any read can ask `mode: "fresh"`,
 which goes past the caches; a fresh answer younger than the session's
 `freshMaxAge` still serves it, and `maxAge: 0` always goes to the wire.
 
-`readBlocks` and `readZones` read one zone cache. A zone no node could
-resolve is in `unresolved` (absent from the `readZones` map): it is unknown,
-never empty.
+`readBlocks` (many zones, as IXB2 answers) and `readZone` (one zone, as
+Zones and Records) read one zone cache, and the reads of one tick share their
+requests. A zone no node could resolve is in `unresolved` (`readZone`
+answers null): it is unknown, never empty.
 
 Use `network.readRecords(collection, zone, { mode: "local", limit })` for the
 records stored at one exact address, including at an interior node of the

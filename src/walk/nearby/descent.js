@@ -104,8 +104,8 @@ export async function query() {
 async function queryLayer(selectedList) {
   /** @type {Array<import("../../tree/record.js").Record>} */
   const records = [];
-  /** @type {Map<string, Array<import("../../tree/zone.js").Zone>>} */
-  const parentsByColl = new Map();
+  /** @type {Array<import("../../tree/zone.js").Zone>} */
+  const parents = [];
 
   for (const element of selectedList) {
     if (
@@ -117,11 +117,7 @@ async function queryLayer(selectedList) {
       records.push(element);
       continue;
     }
-    const collection = element.collection();
-    if (!parentsByColl.has(collection)) {
-      parentsByColl.set(collection, []);
-    }
-    parentsByColl.get(collection).push(element);
+    parents.push(element);
   }
 
   await mapBounded(this.network.concurrency || 4, records, async (record) => {
@@ -136,33 +132,31 @@ async function queryLayer(selectedList) {
     }
   });
 
-  for (const [collection, parents] of parentsByColl) {
-    const hashes = parents.map((p) => p.hash());
-    let map;
-    try {
-      map = await this.network.readZones(collection, hashes, { signal: this.options?.signal });
-    } catch (error) {
-      checkRead(this.options?.signal);
-      console.error(`Failed to read zones of ${collection}:`, error);
+  // Every parent is asked in the same tick: the reads share their requests.
+  const signal = this.options?.signal;
+  const reads = await Promise.allSettled(
+    parents.map((parent) => this.network.readZone(parent.collection(), parent.hash(), { signal })),
+  );
+  for (const [i, parent] of parents.entries()) {
+    const { status, value: elements, reason } = reads[i];
+    if (status === "rejected") {
+      checkRead(signal);
+      console.error(`Failed to read zone ${parent.collection()}/${parent.hash()}:`, reason);
       continue;
     }
-
-    for (const parent of parents) {
-      try {
-        const elements = map.get(parent.hash());
-        // An unresolved zone is unknown, never empty: it is not ingested.
-        if (!elements) {
-          console.warn(`Zone ${collection}/${parent.hash()} unresolved`);
-          continue;
-        }
-        ingestChildren.call(this, parent, elements, (set) => {
-          this.next().indexed.add(set);
-        });
-        this.monitoring.send(new Monitoring(this.level, State.Loaded, parent));
-      } catch (error) {
-        checkRead(this.options?.signal);
-        console.error(`Failed to ingest zone of ${parent.collection()}:`, error);
+    try {
+      // An unresolved zone is unknown, never empty: it is not ingested.
+      if (!elements) {
+        console.warn(`Zone ${parent.collection()}/${parent.hash()} unresolved`);
+        continue;
       }
+      ingestChildren.call(this, parent, elements, (set) => {
+        this.next().indexed.add(set);
+      });
+      this.monitoring.send(new Monitoring(this.level, State.Loaded, parent));
+    } catch (error) {
+      checkRead(signal);
+      console.error(`Failed to ingest zone of ${parent.collection()}:`, error);
     }
   }
 }

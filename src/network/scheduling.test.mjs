@@ -55,7 +55,7 @@ test("block reads respect the scheduler's concurrency", async () => {
   // Distinct wire rounds: different zones, no cache reuse.
   const jobs = [];
   for (let i = 0; i < 12; i++) {
-    jobs.push(net.readZones(collection, [`z${i}`], { mode: "fresh", maxAge: 0 }));
+    jobs.push(net.readZone(collection, `z${i}`, { mode: "fresh", maxAge: 0 }));
   }
   await Promise.all(jobs);
 
@@ -143,8 +143,8 @@ test("large batches respect the core's zone budget even with an oversized config
   });
   await net.whenReady();
   const locations = Array.from({ length: 2050 }, (_, i) => i.toString(36).padStart(3, "0"));
-  const result = await net.readZones("collection", locations);
-  assert.equal(result.size, locations.length);
+  const result = await Promise.all(locations.map((zone) => net.readZone("collection", zone)));
+  assert.equal(result.filter(Boolean).length, locations.length);
   assert.equal(
     sizes.reduce((sum, n) => sum + n, 0),
     locations.length,

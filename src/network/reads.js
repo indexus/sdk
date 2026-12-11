@@ -1,6 +1,6 @@
 // Reads of zones: GET /blocks, through the batching, the in-flight table and
-// the one cache. readBlocks hands back the IXB2 answers; readZones is a view
-// of the same answers as Zones and Records. Every zone asked comes back in
+// the one cache. readBlocks hands back the IXB2 answers; readZone is a view
+// of one zone of the same answers as Zones and Records. Every zone asked comes back in
 // one of three states: with rows (in an answer), empty, or unresolved (no
 // peer could say: unknown, ask again later), never counted as empty.
 
@@ -9,7 +9,7 @@ import { blocksToElements } from "../wire/block.js";
 import { checkRead, transientFailure } from "../api/transport.js";
 import { SharedRead } from "./scheduler.js";
 import { BlockBatch, mergeOutcomes } from "./batch.js";
-import { ZoneCache, sectionsOf } from "./cache.js";
+import { ZoneCache, childBlocks } from "./cache.js";
 import { debugEnabled, debugLog, signed } from "./debug.js";
 
 /** The read modes of core/docs/protocol/read-modes.md. */
@@ -70,8 +70,13 @@ export class Reads {
     this.batch = new BlockBatch({
       maxZones,
       maxParallel,
-      request: (collection, zones, fresh, signal) =>
-        this._request(collection, zones, this._plan({ mode: fresh ? "fresh" : this.mode }), signal),
+      request: (collection, zones, fresh, signal, plan) =>
+        this._request(
+          collection,
+          zones,
+          plan ?? this._plan({ mode: fresh ? "fresh" : this.mode }),
+          signal,
+        ),
     });
   }
 
@@ -91,13 +96,15 @@ export class Reads {
       throw new RangeError("Expected columns as a nonempty list of metric positions");
     const fresh = mode === "fresh";
     const route = mode === "local" || (fresh && this.mode === "local") ? "local" : "routed";
+    const metricsKey = columns ? `${width}:${columns.join(",")}` : width;
     return {
       route,
       wireMode: route === "local" ? "local" : mode,
       fresh,
       width,
       columns,
-      metrics: columns ? `${width}:${columns.join(",")}` : width,
+      metrics: metricsKey,
+      key: `${route};${route === "local" ? "local" : mode};${metricsKey}`,
       maxAge: maxAge ?? (fresh ? this.freshMaxAge : Infinity),
       // The session's batch takes its own reads and the fresh ones, on the
       // session's route: one fresh reader makes the whole batch fresh.
@@ -162,23 +169,19 @@ export class Reads {
   }
 
   /**
-   * The children of zones as Zones and Records, built from the blocks of
-   * readBlocks. A zone read empty maps to []; an unresolved zone is absent
-   * from the map: it is unknown.
-   * @returns {Promise<Map<string, Array<import("../tree/record.js").Record | import("../tree/zone.js").Zone>>>}
+   * The children of one zone as Zones and Records, built from the blocks of
+   * readBlocks: [] for a zone read empty, null for an unresolved zone (it is
+   * unknown). Reads of one tick share their `/blocks` requests.
+   * @returns {Promise<Array<import("../tree/record.js").Record | import("../tree/zone.js").Zone> | null>}
    */
-  async readZones(collection, zones, options = {}) {
-    const { answers, empty } = await this.readBlocks(collection, zones, options);
-    const out = new Map();
-    for (const zone of empty) out.set(zone, []);
-    for (const zone of new Set(zones)) {
-      const blocks = answers.flatMap((answer) => sectionsOf(answer, zone));
-      if (blocks.length === 0) continue;
-      const below = (element) =>
-        zone === ROOT ? element.hash() !== ROOT : element.hash().length > zone.length;
-      out.set(zone, blocksToElements(collection, blocks).filter(below));
-    }
-    return out;
+  async readZone(collection, zone, options = {}) {
+    const { answers, empty } = await this.readBlocks(collection, [zone], options);
+    if (empty.length > 0) return [];
+    const blocks = answers.flatMap((answer) => childBlocks(answer, zone));
+    if (blocks.length === 0) return null;
+    const below = (element) =>
+      zone === ROOT ? element.hash() !== ROOT : element.hash().length > zone.length;
+    return blocksToElements(collection, blocks).filter(below);
   }
 
   /** Joins the reads already on the wire for these zones, and starts one for the rest. */
@@ -198,9 +201,8 @@ export class Reads {
     if (rest.length > 0) {
       const read = new SharedRead((signal) => {
         checkRead(signal);
-        // A read that is not the session's cannot merge with the session's batch.
-        if (!plan.session) return this._request(collection, rest, plan, signal);
-        return this.batch.submit(collection, rest, plan.fresh, signal);
+        // A read that is not the session's merges only with reads of its plan.
+        return this.batch.submit(collection, rest, plan.fresh, signal, plan.session ? null : plan);
       }, options.timeoutMs ?? 15000);
       this._track(prefix, rest, read, plan.fresh);
       joined.add(read);

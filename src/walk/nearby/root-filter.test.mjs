@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readZonesOf } from "./zones.testkit.mjs";
+import { readZoneOf } from "./zones.testkit.mjs";
 import { Nearby } from "./index.js";
 import { Collection, Space } from "../../tree/index.js";
 import { Record } from "../../tree/record.js";
@@ -27,7 +27,7 @@ function searchFixture({ definitions, origin, distance, direction, rows, names =
     { send: (records) => emitted.push(...records) },
     { send() {} },
     { concurrency: 2,
-      readZones: readZonesOf(async (collection, location) => {
+      readZone: readZoneOf(async (collection, location) => {
         reads.push([collection, location]);
         assert.equal(location, "@");
         return byCollection[collection];
@@ -99,7 +99,7 @@ test("Nearby reads a zone whose closest spherical point is not at the origin lat
       filters: { gps: dimension.newFilter([0, 4250], [0, 0]) } },
     { send: records => emitted.push(...records) }, { send() {} },
     { concurrency: 2,
-      readZones: readZonesOf(async (name, location) => {
+      readZone: readZoneOf(async (name, location) => {
         reads.push(location);
         if (location === "@") return [new Zone(name, zone, 2, [2])];
         assert.equal(location, zone);

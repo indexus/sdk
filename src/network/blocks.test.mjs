@@ -1,5 +1,5 @@
 // `readBlocks` against real HTTP nodes: the IXB2 answers reach the caller as
-// they arrived, and stay in the one zone cache readZones reads too. Modes,
+// they arrived, and stay in the one zone cache readZone reads too. Modes,
 // owners, batching and cancellation are those of every read.
 
 import test from "node:test";
@@ -237,7 +237,7 @@ test("a read joins the read already on the wire for its zone", async () => {
   }
 });
 
-test("readZones joins the readBlocks already on the wire for its zone", async () => {
+test("readZone joins the readBlocks already on the wire for its zone", async () => {
   const node = await startNode(NAME_A, (locations) => ({
     ...block()(childrenOf(locations)),
     delayMs: 30,
@@ -246,12 +246,12 @@ test("readZones joins the readBlocks already on the wire for its zone", async ()
     const net = await networkOn([node]);
     const raw = net.readBlocks(COLLECTION, ["a"]);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    const elements = await net.readZones(COLLECTION, ["a"]);
+    const elements = await net.readZone(COLLECTION, "a");
     await raw;
 
     assert.equal(node.requests.length, 1);
     assert.deepEqual(
-      elements.get("a").map((element) => element.hash()),
+      elements.map((element) => element.hash()),
       ["ax", "ay"],
     );
   } finally {
@@ -374,8 +374,8 @@ test("routed: the zones the ingress could not resolve are unresolved, not empty"
     const zones = [...want.unresolved, ...want.sections.map((section) => section.parent || "@")];
     const out = await net.readBlocks(COLLECTION, zones);
     assert.deepEqual(out.unresolved, want.unresolved);
-    const map = await net.readZones(COLLECTION, zones);
-    for (const zone of want.unresolved) assert.equal(map.has(zone), false);
+    const children = await Promise.all(zones.map((zone) => net.readZone(COLLECTION, zone)));
+    for (const zone of want.unresolved) assert.equal(children[zones.indexOf(zone)], null);
     assert.equal(node.requests.length, 2, "an unresolved zone is asked again");
   } finally {
     await node.stop();

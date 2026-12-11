@@ -57,19 +57,19 @@ test("a zone already on the wire is joined, not requested twice", async () => {
   const net = await connected(api);
   const setsRequests = () => api.requests.filter((r) => r.includes("aa"));
 
-  const first = net.readZones(COLLECTION, ["aa"]);
+  const first = net.readZone(COLLECTION, "aa");
   await nextTick();
-  const second = net.readZones(COLLECTION, ["aa"]);
+  const second = net.readZone(COLLECTION, "aa");
   release();
 
   const [a, b] = await Promise.all([first, second]);
   assert.equal(setsRequests().length, 1);
   assert.deepEqual(
-    a.get("aa").map((c) => c.hash()),
+    a.map((c) => c.hash()),
     ["aaX"],
   );
   assert.deepEqual(
-    b.get("aa").map((c) => c.hash()),
+    b.map((c) => c.hash()),
     ["aaX"],
   );
 });
@@ -77,32 +77,32 @@ test("a zone already on the wire is joined, not requested twice", async () => {
 test("a fresh read reuses an answer younger than freshMaxAge", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   const before = api.requests.length;
 
-  await net.readZones(COLLECTION, ["aa"], { mode: "fresh" });
+  await net.readZone(COLLECTION, "aa", { mode: "fresh" });
   assert.equal(api.requests.length, before);
 });
 
 test("freshMaxAge=0 sends every fresh read", async () => {
   const api = stubApi();
   const net = await connected(api, { freshMaxAge: 0 });
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   const before = api.requests.length;
 
-  await net.readZones(COLLECTION, ["aa"], { mode: "fresh" });
+  await net.readZone(COLLECTION, "aa", { mode: "fresh" });
   assert.equal(api.requests.length, before + 1);
 });
 
 test("maxAge 0 sends a fresh read whatever the floor", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   const before = api.requests.length;
 
-  await net.readZones(COLLECTION, ["aa"], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, "aa", { mode: "fresh", maxAge: 0 });
   assert.equal(api.requests.length, before + 1);
-  await net.readZones(COLLECTION, ["aa"]);
+  await net.readZone(COLLECTION, "aa");
   assert.equal(api.requests.length, before + 1, "and its answer serves the next reads");
 });
 
@@ -115,12 +115,12 @@ test("a write or a delete puts its zone and every zone above it back on the wire
   };
   const net = await connected(api);
   const zones = ["@", "a", "ab", "abc", "b"];
-  await net.readZones(COLLECTION, zones);
+  await net.readBlocks(COLLECTION, zones);
   const asked = (zone) => api.requests.filter((r) => r.includes(zone)).length;
   assert.deepEqual(zones.map(asked), [1, 1, 1, 1, 1]);
 
   await net.writeRecords(COLLECTION, [{ location: "abc", id: "r1", metrics: [1] }]);
-  await net.readZones(COLLECTION, zones);
+  await net.readBlocks(COLLECTION, zones);
   assert.deepEqual(
     zones.map(asked),
     [2, 2, 2, 2, 1],
@@ -128,7 +128,7 @@ test("a write or a delete puts its zone and every zone above it back on the wire
   );
 
   await net.writeRecords(COLLECTION, [{ location: "ab", id: "r1", delete: true }]);
-  await net.readZones(COLLECTION, zones);
+  await net.readBlocks(COLLECTION, zones);
   assert.deepEqual(
     zones.map(asked),
     [3, 3, 3, 2, 1],

@@ -43,16 +43,16 @@ async function networkWithZeroSeed(api, hosts) {
   return net;
 }
 
-test("readZones keeps hitting the ingress peer, never fans out", async () => {
+test("readZone keeps hitting the ingress peer, never fans out", async () => {
   const api = stubApi({
     byHost: { "127.0.0.1|21000": FAR, "127.0.0.1|21001": NEAR },
     respond: () => ({ elements: [], ingress: null }),
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000", "127.0.0.1|21001"]);
 
-  await net.readZones("demo", ["aa"]);
-  await net.readZones("demo", ["bb"]);
-  await net.readZones("demo", ["cc", "dd"]);
+  await net.readZone("demo", "aa");
+  await net.readZone("demo", "bb");
+  await net.readBlocks("demo", ["cc", "dd"]);
 
   assert.equal(api.calls.length, 3);
   assert.deepEqual(new Set(api.calls), new Set([NEAR]));
@@ -69,10 +69,10 @@ test("a closer ingress hint is adopted and becomes the next ingress", async () =
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
   assert.equal(net.peers.ingress().hash(), FAR);
 
-  await net.readZones("demo", ["aa"]);
+  await net.readZone("demo", "aa");
   assert.equal(net.peers.ingress().hash(), NEAR);
 
-  await net.readZones("demo", ["bb"]);
+  await net.readZone("demo", "bb");
   assert.deepEqual(api.calls, [FAR, NEAR]);
 });
 
@@ -86,7 +86,7 @@ test("a hint that is not closer than the current ingress is ignored", async () =
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
 
-  await net.readZones("demo", ["aa"]);
+  await net.readZone("demo", "aa");
   assert.equal(net.peers.ingress().hash(), NEAR);
   assert.equal(net.listPeers().length, 1);
 });
@@ -105,16 +105,16 @@ test("an unreachable hinted peer is not adopted again", async () => {
   });
   const net = await networkWithZeroSeed(api, ["127.0.0.1|21000"]);
 
-  await net.readZones("demo", ["aa"]);
+  await net.readZone("demo", "aa");
   assert.equal(net.peers.ingress().hash(), NEAR);
 
   // The hinted peer is dead: the chunk retries and falls back to the reachable
   // bootstrap, and the repeated hint must not pull us back.
-  await net.readZones("demo", ["bb"]);
+  await net.readZone("demo", "bb");
   assert.equal(hintedAttempts, 1);
   assert.equal(net.peers.ingress().hash(), FAR);
 
-  await net.readZones("demo", ["cc"]);
+  await net.readZone("demo", "cc");
   assert.equal(hintedAttempts, 1);
   assert.equal(net.peers.ingress().hash(), FAR);
 });

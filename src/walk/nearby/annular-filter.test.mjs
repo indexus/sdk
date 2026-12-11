@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readZonesOf } from "./zones.testkit.mjs";
+import { readZoneOf } from "./zones.testkit.mjs";
 import {Nearby} from './index.js';
 import {Collection,Space} from '../../tree/index.js';
 import {Record} from '../../tree/record.js';
@@ -18,7 +18,7 @@ function fixture({gps=false,projected=false,step=10}={}){
  const zone=projected?new Record(name,hash,[1],'projection'):new Zone(name,hash,rows.length,[rows.length]);
  if(projected)zone._terminal=false;
  const emitted=[],reads=[];
- const network={concurrency:2,readZones:readZonesOf(async(_name,location)=>{
+ const network={concurrency:2,readZone:readZoneOf(async(_name,location)=>{
   reads.push(['sets',location]);if(location==='@')return [zone];assert.equal(location,hash);return rows;
  })};
  if(projected)network.readRecords=async(_name,location)=>{reads.push(['records',location]);assert.equal(location,hash);return rows;};

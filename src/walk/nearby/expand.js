@@ -52,11 +52,10 @@ export async function expand(set, addSet) {
     return;
   }
 
-  const zones = await this.network.readZones(set.collection(), [set.hash()], {
+  const elements = await this.network.readZone(set.collection(), set.hash(), {
     signal: this.options?.signal,
   });
   checkRead(this.options?.signal);
-  const elements = zones.get(set.hash());
   // An unresolved zone is unknown, never empty.
   if (!elements) throw new Error(`Zone ${set.collection()}/${set.hash()} unresolved`);
   ingestChildren.call(this, set, elements, addSet);

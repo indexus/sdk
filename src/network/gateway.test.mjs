@@ -115,10 +115,10 @@ test("gateway sessions read locally: the records at each zone and its children",
     reads.push([collection, prefix, mode, limit]);
     return prefix === location ? [{ collection, location, id: "one", metrics: [7] }] : [];
   });
-  t.mock.method(Reads.prototype, "readZones", async (_collection, [prefix], { mode }) => {
-    assert.equal(prefix, "abc");
+  t.mock.method(Reads.prototype, "readZone", async (_collection, zone, { mode }) => {
+    assert.equal(zone, "abc");
     assert.equal(mode, "fresh");
-    return new Map([[prefix, [{ hash: () => location, count: () => 1 }]]]);
+    return [{ hash: () => location, count: () => 1 }];
   });
   const { session } = fixture();
   const network = await session.network();

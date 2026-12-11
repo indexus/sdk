@@ -1,5 +1,5 @@
 /**
- * Nearby and the heat map read zones through the same code path: readZones
+ * Nearby and the heat map read zones through the same code path: readZone
  * and readBlocks are views over one zone cache, filled by one `/blocks`
  * format. They share the cache only when they hold the same Network.
  */
@@ -49,27 +49,27 @@ async function connected(api, options = {}) {
 
 const locationsOf = (children) => children.map((child) => child.hash());
 
-test("a Nearby read is served by the zone an Aggregate drill already pulled", async () => {
+test("a Nearby read is served by the zone a sum drill already pulled", async () => {
   const api = stubApi({ aa: ["aaX", "aaY"], ab: ["abX"] });
   const net = await connected(api);
 
-  await net.readZones("demo", ["aa", "ab"]);
+  await net.readBlocks("demo", ["aa", "ab"]);
   assert.equal(api.requests.length, 1);
 
-  assert.deepEqual(locationsOf((await net.readZones("demo", ["aa"])).get("aa")), ["aaX", "aaY"]);
-  assert.deepEqual(locationsOf((await net.readZones("demo", ["ab"])).get("ab")), ["abX"]);
+  assert.deepEqual(locationsOf(await net.readZone("demo", "aa")), ["aaX", "aaY"]);
+  assert.deepEqual(locationsOf(await net.readZone("demo", "ab")), ["abX"]);
   assert.equal(api.requests.length, 1, "the shared cache answered both");
 });
 
-test("an Aggregate drill is served by the zone a Nearby read already pulled", async () => {
+test("a sum drill is served by the zone a Nearby read already pulled", async () => {
   const api = stubApi({ [ROOT]: ["a", "b"] });
   const net = await connected(api);
 
-  assert.deepEqual(locationsOf((await net.readZones("demo", [ROOT])).get(ROOT)), ["a", "b"]);
+  assert.deepEqual(locationsOf(await net.readZone("demo", ROOT)), ["a", "b"]);
   assert.equal(api.requests.length, 1);
 
-  const drilled = await net.readZones("demo", [ROOT]);
-  assert.deepEqual(locationsOf(drilled.get(ROOT)), ["a", "b"]);
+  const drilled = await net.readZone("demo", ROOT);
+  assert.deepEqual(locationsOf(drilled), ["a", "b"]);
   assert.equal(api.requests.length, 1);
 });
 
@@ -77,13 +77,13 @@ test("concurrent reads of both modes merge into one round-trip", async () => {
   const api = stubApi({ aa: ["aaX"], ab: ["abX"], ac: ["acX"] });
   const net = await connected(api);
 
-  const [nearby, aggregate] = await Promise.all([
-    net.readZones("demo", ["aa"]),
-    net.readZones("demo", ["ab", "ac"]),
+  const [nearby, sums] = await Promise.all([
+    net.readZone("demo", "aa"),
+    net.readBlocks("demo", ["ab", "ac"]),
   ]);
 
-  assert.deepEqual(locationsOf(nearby.get("aa")), ["aaX"]);
-  assert.deepEqual(locationsOf(aggregate.get("ab")), ["abX"]);
+  assert.deepEqual(locationsOf(nearby), ["aaX"]);
+  assert.deepEqual(sums.unresolved, []);
   assert.equal(api.requests.length, 1);
   assert.deepEqual(api.requests[0], ["aa", "ab", "ac"]);
 });
@@ -92,12 +92,12 @@ test("a fresh read with maxAge 0 puts one zone back on the wire, and only that o
   const api = stubApi({ aa: ["aaX"], ab: ["abX"] });
   const net = await connected(api);
 
-  await net.readZones("demo", ["aa", "ab"]);
-  await net.readZones("demo", ["aa"], { mode: "fresh", maxAge: 0 });
+  await net.readBlocks("demo", ["aa", "ab"]);
+  await net.readZone("demo", "aa", { mode: "fresh", maxAge: 0 });
   assert.equal(api.requests.length, 2);
   assert.deepEqual(api.requests[1], ["aa"]);
 
-  await net.readZones("demo", ["aa", "ab"]);
+  await net.readBlocks("demo", ["aa", "ab"]);
   assert.equal(api.requests.length, 2, "both zones are cached again");
 });
 
@@ -110,13 +110,13 @@ test("a fresh read goes back on the wire and says so", async () => {
   const api = stubApi({ aa: ["aaX"] });
   const net = await connected(api, { freshMaxAge: 0 });
 
-  await net.readZones("demo", ["aa"]);
+  await net.readZone("demo", "aa");
   assert.deepEqual(api.modes, ["routed"]);
 
-  await net.readZones("demo", ["aa"]);
+  await net.readZone("demo", "aa");
   assert.equal(api.requests.length, 1, "a routed read is still served locally");
 
-  await net.readZones("demo", ["aa"], { mode: "fresh" });
+  await net.readZone("demo", "aa", { mode: "fresh" });
   assert.equal(api.requests.length, 2, "a fresh read ignores the local cache");
   assert.deepEqual(api.modes, ["routed", "fresh"], "and asks the node to do the same");
 });
@@ -125,7 +125,7 @@ test("one fresh caller upgrades the batch it joins", async () => {
   const api = stubApi({ aa: ["aaX"], ab: ["abX"] });
   const net = await connected(api);
 
-  await Promise.all([net.readZones("demo", ["aa"]), net.readZones("demo", ["ab"], { mode: "fresh" })]);
+  await Promise.all([net.readZone("demo", "aa"), net.readZone("demo", "ab", { mode: "fresh" })]);
 
   assert.equal(api.requests.length, 1, "both callers shared one round-trip");
   assert.deepEqual(api.modes, ["fresh"], "the fresher requirement won");
@@ -135,16 +135,16 @@ test("a zone answered without rows reads as empty", async () => {
   const api = stubApi({});
   const net = await connected(api);
 
-  assert.deepEqual((await net.readZones("demo", ["zz"])).get("zz"), []);
+  assert.deepEqual(await net.readZone("demo", "zz"), []);
 });
 
 test("an unresolved zone is unknown, never empty, and is not cached", async () => {
   const api = stubApi({ aa: ["aaX"], ab: null });
   const net = await connected(api);
 
-  const zones = await net.readZones("demo", ["aa", "ab"]);
-  assert.deepEqual(locationsOf(zones.get("aa")), ["aaX"]);
-  assert.equal(zones.has("ab"), false);
+  const [aa, ab] = await Promise.all([net.readZone("demo", "aa"), net.readZone("demo", "ab")]);
+  assert.deepEqual(locationsOf(aa), ["aaX"]);
+  assert.equal(ab, null);
   const answer = await net.readBlocks("demo", ["ab"]);
   assert.deepEqual(answer.unresolved, ["ab"]);
   assert.equal(api.requests.length, 2, "the unresolved zone was asked again");
@@ -164,5 +164,5 @@ test("a mesh where no host answers leaves the table empty rather than throwing",
   await net.whenReady();
   assert.deepEqual(net.listPeers(), []);
 
-  await assert.rejects(net.readZones("demo", ["aa"]), /bootstrap hosts/);
+  await assert.rejects(net.readZone("demo", "aa"), /bootstrap hosts/);
 });

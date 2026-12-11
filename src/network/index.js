@@ -196,9 +196,9 @@ export class Network {
     return this.reads.readBlocks(collection, zones, options);
   }
 
-  /** GET /blocks, as Zones and Records: see Reads#readZones. */
-  readZones(collection, zones, options) {
-    return this.reads.readZones(collection, zones, options);
+  /** GET /blocks, one zone as Zones and Records: see Reads#readZone. */
+  readZone(collection, zone, options) {
+    return this.reads.readZone(collection, zone, options);
   }
 
   /** GET /records: see Records#readRecords. */

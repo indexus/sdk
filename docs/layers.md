@@ -147,7 +147,7 @@ state:
 | `peers.js` | `Peers`: the routing table, the ingress, the owners learned, discovery |
 | `cache.js` | `ZoneCache`: the one zone cache, a block store keyed by collection, zone and metrics |
 | `batch.js` | `BlockBatch`: the readers of one tick merged into `/blocks` requests |
-| `reads.js` | `Reads`: `readBlocks` and its view `readZones`, by mode |
+| `reads.js` | `Reads`: `readBlocks` and its view of one zone `readZone`, by mode |
 | `records.js`, `inventory.js` | `Records`: `readRecords`, and the cached inventory of a zone (`cache: true`, `cachedRecords`) |
 | `writes.js` | `Writes`: `writeRecords` grouped by owner, the rest retried after a partial write |
 | `observed.js` | `Observed`: reads addressed to one peer, `readObservedCollection`, `refreshObservedCut`, `walkChildren` |
@@ -159,8 +159,8 @@ const network = new Network({ hosts, mode: "routed", width: "f32", concurrency: 
   cacheBytes: 64 << 20, freshMaxAge: 5000, gateway, seeds, discovery: true });
 network.readBlocks(collection, zones, { mode, width, columns, maxAge, signal, timeoutMs })
   /* → {answers: Answer[], empty: string[], unresolved: string[]} */
-network.readZones(collection, zones, options)
-  /* → Map<zone, (Zone|Record)[]>: [] for an empty zone, no key for an unresolved one */
+network.readZone(collection, zone, options)
+  /* → (Zone|Record)[]: [] for an empty zone, null for an unresolved one */
 network.readRecords(collection, zone, { mode, limit, cache, signal })
 network.cachedRecords(collection, zone)
 network.writeRecords(collection, records) /* → {applied}; a record with delete: true deletes */
@@ -171,8 +171,10 @@ network.readChildren(collection, zone, { peer }), network.readFingerprint(collec
 A session reads `routed` (through its ingress) or `local` (following the
 owners itself, with `mode=local`); any read may ask `fresh`, which goes
 past this session's cache unless its answer is younger than `freshMaxAge`
-(`maxAge: 0` always goes). `readBlocks` and `readZones` read the same
-cache: a zone is read once, whichever asked first. An unresolved zone is
+(`maxAge: 0` always goes). `readBlocks` and `readZone` read the same
+cache: a zone is read once, whichever asked first. The reads of one tick
+and one plan (route, width, columns) share their `/blocks` requests: the
+session's are cut at `maxZones`, another plan's at the node's limit. An unresolved zone is
 never cached and never counted as empty. A write forgets its zone and every
 zone above it.
 
@@ -193,7 +195,7 @@ from different revisions under Indexus's eventual convergence contract.
 One descent of the tree with two policies: by viewport overlap and depth
 (`walkViewport`, `src/walk/index.js`, with `createZoneIndex` for per-zone
 summaries and `planMotion` for the subdivision fades) and by distance
-(`Nearby`, `src/walk/nearby/`). A zone `readZones` leaves unresolved is
+(`Nearby`, `src/walk/nearby/`). A zone `readZone` leaves unresolved is
 unknown: the walk does not ingest it as empty.
 
 ## 8. query

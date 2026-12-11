@@ -45,8 +45,8 @@ for (const mode of ["routed", "local"]) {
       discovery: false,
     });
     await net.whenReady();
-    await net.readZones(COLLECTION, ["a"]);
-    await net.readZones(COLLECTION, ["b"], { width: "f64" });
+    await net.readZone(COLLECTION, "a");
+    await net.readZone(COLLECTION, "b", { width: "f64" });
     assert.deepEqual(api.widths, ["f32", "f64"]);
 
     const wide = stubApi();
@@ -59,13 +59,13 @@ for (const mode of ["routed", "local"]) {
       width: "f64",
     });
     await f64.whenReady();
-    await f64.readZones(COLLECTION, ["a"]);
-    await f64.readZones(COLLECTION, ["b"], { width: "f32" });
+    await f64.readZone(COLLECTION, "a");
+    await f64.readZone(COLLECTION, "b", { width: "f32" });
     assert.deepEqual(wide.widths, ["f64", "f32"]);
   });
 }
 
-test("a per-read width bypasses the batch only when it differs", async () => {
+test("a per-read width joins the session's batch only when it is the session's", async () => {
   const api = stubApi();
   const net = new Network({
     api: withBlocks(api),
@@ -75,15 +75,29 @@ test("a per-read width bypasses the batch only when it differs", async () => {
     width: "f64",
   });
   await net.whenReady();
-  let batched = 0;
+  const plans = [];
   const submit = net.reads.batch.submit.bind(net.reads.batch);
   net.reads.batch.submit = (...args) => {
-    batched++;
+    plans.push(args[4]?.key ?? "session");
     return submit(...args);
   };
-  await net.readZones(COLLECTION, ["a"]);
-  await net.readZones(COLLECTION, ["b"], { width: "f64" });
-  await net.readZones(COLLECTION, ["c"], { width: "f32" });
-  assert.equal(batched, 2);
+  await net.readZone(COLLECTION, "a");
+  await net.readZone(COLLECTION, "b", { width: "f64" });
+  await net.readZone(COLLECTION, "c", { width: "f32" });
+  assert.deepEqual(plans, ["session", "session", "routed;routed;f32"]);
   assert.deepEqual(api.widths, ["f64", "f64", "f32"]);
+});
+
+test("reads of one plan that is not the session's share one request", async () => {
+  const api = stubApi();
+  const net = new Network({
+    api: withBlocks(api),
+    hosts: ["127.0.0.1|21000"],
+    concurrency: 4,
+    discovery: false,
+  });
+  await net.whenReady();
+  const read = (zone) => net.readZone(COLLECTION, zone, { width: "f64" });
+  await Promise.all(["a", "b", "c"].map(read));
+  assert.deepEqual(api.widths, ["f64"]);
 });

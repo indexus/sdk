@@ -1,5 +1,5 @@
 /**
- * Nearby.query reads the zones of every selected parent in one readZones wave.
+ * Nearby.query asks the zone of every selected parent in the same tick.
  */
 
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { Zone } from "../../tree/zone.js";
 import { query } from "./descent.js";
 import { addLocation } from "./expand.js";
 
-function makeHarness({ readZonesImpl } = {}) {
+function makeHarness({ readZoneImpl } = {}) {
   const nextIndexed = [];
   const loaded = [];
   const selected = [new Zone("demo", "aa", 2), new Zone("demo", "ab", 2)];
@@ -35,9 +35,9 @@ function makeHarness({ readZonesImpl } = {}) {
     monitoring: { send() {} },
     network: {
       concurrency: 4,
-      async readZones(collection, hashes) {
+      async readZone(collection, zone) {
         assert.equal(collection, "demo");
-        return readZonesImpl(hashes);
+        return readZoneImpl(zone);
       },
     },
     current() {
@@ -71,26 +71,30 @@ function makeHarness({ readZonesImpl } = {}) {
 }
 
 describe("Nearby.query", () => {
-  it("reads all selected parents in one readZones call", async () => {
-    let calls = 0;
+  it("asks every selected parent before the first answer", async () => {
+    const asked = [];
+    let askedAtFirstAnswer = null;
     const childA = new Zone("demo", "aaa", 1);
     const childB = new Zone("demo", "abb", 1);
     childA.locate = () => {};
     childB.locate = () => {};
+    const children = new Map([
+      ["aa", [childA]],
+      ["ab", [childB]],
+    ]);
 
     const { harness, nextIndexed } = makeHarness({
-      readZonesImpl(hashes) {
-        calls += 1;
-        assert.deepEqual([...hashes].sort(), ["aa", "ab"]);
-        return new Map([
-          ["aa", [childA]],
-          ["ab", [childB]],
-        ]);
+      async readZoneImpl(zone) {
+        asked.push(zone);
+        await Promise.resolve();
+        askedAtFirstAnswer ??= asked.length;
+        return children.get(zone);
       },
     });
 
     await harness.query();
-    assert.equal(calls, 1);
+    assert.deepEqual(asked.sort(), ["aa", "ab"]);
+    assert.equal(askedAtFirstAnswer, 2);
     assert.equal(nextIndexed.length, 2);
   });
 });

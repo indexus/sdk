@@ -60,9 +60,9 @@ test("a restored table is routable on the first read", async () => {
     "seed and bootstrap both in the table",
   );
 
-  const map = await net.readZones(COLLECTION, ["aa"]);
+  const children = await net.readZone(COLLECTION, "aa");
   assert.deepEqual(
-    map.get("aa")?.map((c) => c.hash()),
+    children?.map((c) => c.hash()),
     ["aaX"],
   );
   assert.ok(
@@ -80,9 +80,9 @@ test("a session survives bootstrap hosts being down when a table was restored", 
     net.listPeers().map((p) => p.hash),
     [OWNER],
   );
-  const map = await net.readZones(COLLECTION, ["aa"]);
+  const children = await net.readZone(COLLECTION, "aa");
   assert.deepEqual(
-    map.get("aa")?.map((c) => c.hash()),
+    children?.map((c) => c.hash()),
     ["aaX"],
   );
 });

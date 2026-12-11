@@ -6,12 +6,12 @@ import { parent, zoneKey } from "../tree/alphabet.js";
 const under = (location, prefix) => prefix === "@" || location.startsWith(prefix);
 
 // The cached inventory of zones: every record under a zone, read through
-// `readZone` and checked complete against the zone's count. An entry is a
+// `readRows` and checked complete against the zone's count. An entry is a
 // complete record list for one prefix, never a projected cell; a cached
 // ancestor also answers its finer zooms without moving its records.
 export class Inventory {
-  constructor(readZone, { maxCachedRecords = 20000, ttlMs = 5000, now = Date.now } = {}) {
-    this.readZone = readZone;
+  constructor(readRows, { maxCachedRecords = 20000, ttlMs = 5000, now = Date.now } = {}) {
+    this.readRows = readRows;
     this.maxCachedRecords = maxCachedRecords;
     this.ttlMs = ttlMs;
     this.now = now;
@@ -116,7 +116,7 @@ export class Inventory {
       if (visited.has(prefix)) continue;
       visited.add(prefix);
       if (visited.size > 128) throw new Error("Record query budget exceeded");
-      const rows = await this.readZone(collection, prefix, { signal, maxRecords });
+      const rows = await this.readRows(collection, prefix, { signal, maxRecords });
       checkRead(signal);
       let mass = 0;
       for (const [key, value] of Object.entries(rows)) {

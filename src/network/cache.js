@@ -1,6 +1,6 @@
 // The one cache of a session's reads: the IXB2 answers it received, kept as
 // decoded blocks per zone in a block store (store/) under one byte budget.
-// readBlocks hands the answers back; readZones builds Zones and Records from
+// readBlocks hands the answers back; readZone builds Zones and Records from
 // the same blocks when asked. A zone is cached with rows or as empty; an
 // unresolved zone is never cached: it is unknown, not empty.
 
@@ -15,7 +15,7 @@ import { touchLru } from "../store/lru.js";
  */
 
 /** Every rows section of `answer` whose parent is `zone`. */
-export function sectionsOf(answer, zone) {
+export function childBlocks(answer, zone) {
   return answer.blocks.filter((block) => (block.parent || ROOT) === zone);
 }
 
@@ -93,7 +93,7 @@ export class ZoneCache {
     }
     if (previous) this.delete(key);
     const zone = ZoneCache.zoneOf(key).slice(key.indexOf("/") + 1);
-    const blocks = answer ? sectionsOf(answer, zone) : [];
+    const blocks = answer ? childBlocks(answer, zone) : [];
     const handles = blocks.map((block) => {
       const handle = this.nextHandle++;
       this.store.put(handle, zone, block);

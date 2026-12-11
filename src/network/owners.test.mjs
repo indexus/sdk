@@ -69,11 +69,11 @@ test("a zone is re-read straight from the peer that served it", async () => {
   const api = stubApi();
   const net = await connected(api);
 
-  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, ZONE, { mode: "fresh", maxAge: 0 });
   const firstRedirects = api.calls.redirects;
   assert.equal(firstRedirects, 1, "the cold read has to discover the owner");
 
-  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, ZONE, { mode: "fresh", maxAge: 0 });
   assert.equal(
     api.calls.redirects,
     firstRedirects,
@@ -87,7 +87,7 @@ test("a zone is re-read straight from the peer that served it", async () => {
 test("a forgotten owner is dropped once it leaves the table", async () => {
   const api = stubApi();
   const net = await connected(api);
-  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, ZONE, { mode: "fresh", maxAge: 0 });
   const settledRedirects = api.calls.redirects;
 
   // The owner goes away: the memory must not pin reads to a peer the table no
@@ -97,7 +97,7 @@ test("a forgotten owner is dropped once it leaves the table", async () => {
     if (peer.hash() === OWNER) net.peers.table.remove(peer.id());
   }
 
-  await net.readZones(COLLECTION, [ZONE], { mode: "fresh", maxAge: 0 });
+  await net.readZone(COLLECTION, ZONE, { mode: "fresh", maxAge: 0 });
   assert.equal(
     api.calls.redirects,
     settledRedirects + 1,

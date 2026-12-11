@@ -84,11 +84,12 @@ test("one answer names several owners and the batch finishes in one more round",
   const net = await connected(api);
   assert.equal(net.listPeers().length, 1, "table starts at the bootstrap node");
 
-  const map = await net.readZones(COLLECTION, ["aa", "ab", "ac", "ad"]);
+  const zones = ["aa", "ab", "ac", "ad"];
+  const children = await Promise.all(zones.map((zone) => net.readZone(COLLECTION, zone)));
 
-  for (const location of ["aa", "ab", "ac", "ad"]) {
+  for (const [i, location] of zones.entries()) {
     assert.deepEqual(
-      map.get(location)?.map((c) => c.hash()),
+      children[i]?.map((c) => c.hash()),
       [`${location}X`],
       `${location} came back with its data`,
     );
@@ -132,14 +133,17 @@ test("a peer named for a location served in the same answer is still learned", a
   });
   const net = await connected(api);
 
-  const map = await net.readZones(COLLECTION, ["aa", "ab"]);
+  const [aa, ab] = await Promise.all([
+    net.readZone(COLLECTION, "aa"),
+    net.readZone(COLLECTION, "ab"),
+  ]);
   assert.deepEqual(
-    map.get("aa")?.map((c) => c.hash()),
+    aa?.map((c) => c.hash()),
     ["aaX"],
     "stale local copy answered aa",
   );
   assert.deepEqual(
-    map.get("ab")?.map((c) => c.hash()),
+    ab?.map((c) => c.hash()),
     ["abX"],
   );
 
@@ -166,8 +170,7 @@ test("a peer this client already failed to reach is not re-pinned by a read", as
   const net = await connected(api);
   net.peers.rejected.add(OWNER_1);
 
-  const zones = await net.readZones(COLLECTION, ["aa"]);
-  assert.equal(zones.has("aa"), false, "its zone stays unresolved");
+  assert.equal(await net.readZone(COLLECTION, "aa"), null, "its zone stays unresolved");
 
   assert.ok(
     api.requests.every((r) => r.peer !== OWNER_1),

@@ -37,8 +37,7 @@ export class Records {
         rows[key] = { count: 1, metrics: record.metrics };
       }
       if (local && !point) {
-        const zones = await reads.readZones(collection, [zone], { mode: "fresh", signal });
-        const children = zones.get(zone);
+        const children = await reads.readZone(collection, zone, { mode: "fresh", signal });
         if (!children) throw new Error(`Zone ${collection}/${zone} unresolved`);
         for (const child of children)
           if (child.hash() !== zone) rows[child.hash()] = { count: child.count() };
