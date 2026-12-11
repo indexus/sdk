@@ -1,37 +1,34 @@
 {
   "collection": "golden",
-  "records": [
+  "decoded": [
     {
       "location": "7Bxy",
-      "id": "tree-1",
-      "requestId": "r-0001",
+      "id": "doc",
+      "requestId": "",
+      "binary": false,
       "delete": false,
-      "binary": true,
-      "weight": 2,
+      "weight": 0,
       "metrics": [
-        1.5
+        2.5
       ],
-      "payloadHex": "0102030405"
+      "payloadHex": "7b226e616d65223a2261227d"
     },
     {
       "location": "7Bxz",
-      "id": "tree-2",
-      "requestId": "r-0002",
+      "id": "blob",
+      "requestId": "0123456789abcdef",
+      "binary": true,
       "delete": false,
-      "binary": false,
-      "weight": 0,
-      "metrics": [
-        3,
-        4
-      ],
-      "payloadHex": "7b2268223a31327d"
+      "weight": 2,
+      "metrics": [],
+      "payloadHex": "000102fdfeff"
     },
     {
       "location": "7C",
       "id": "gone",
-      "requestId": "r-0003",
-      "delete": true,
+      "requestId": "",
       "binary": false,
+      "delete": true,
       "weight": 0,
       "metrics": [],
       "payloadHex": ""

@@ -1,4 +1,4 @@
-// IXRB v4 against golden files built from core/docs/protocol/wire-block.md
+// IXRB v4 against the golden files of core/internal/wire/testdata, copied here
 // ("Records (IXRB)"): a read, a record of 300 metrics, a write with a delete.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { decodeRecords, encodeRecords } from "./records.js";
 const dir = new URL("./testdata/records/", import.meta.url);
 const golden = (name) => ({
   body: readFileSync(new URL(`${name}.bin`, dir)),
-  want: JSON.parse(readFileSync(new URL(`${name}.json`, dir), "utf8")).records,
+  want: JSON.parse(readFileSync(new URL(`${name}.json`, dir), "utf8")).decoded,
 });
 const hex = (bytes) => Buffer.from(bytes ?? []).toString("hex");
 const text = (hexText) => Buffer.from(hexText, "hex").toString("utf8");
