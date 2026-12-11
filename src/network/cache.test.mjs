@@ -119,7 +119,7 @@ test("a write or a delete puts its zone and every zone above it back on the wire
   const asked = (zone) => api.requests.filter((r) => r.includes(zone)).length;
   assert.deepEqual(zones.map(asked), [1, 1, 1, 1, 1]);
 
-  await net.writeRecord(COLLECTION, { location: "abc", id: "r1", metrics: [1] });
+  await net.writeRecords(COLLECTION, [{ location: "abc", id: "r1", metrics: [1] }]);
   await net.readZones(COLLECTION, zones);
   assert.deepEqual(
     zones.map(asked),
@@ -127,7 +127,7 @@ test("a write or a delete puts its zone and every zone above it back on the wire
     "the written path is read again, its sibling is not",
   );
 
-  await net.deleteRecord(COLLECTION, { location: "ab", id: "r1" });
+  await net.writeRecords(COLLECTION, [{ location: "ab", id: "r1", delete: true }]);
   await net.readZones(COLLECTION, zones);
   assert.deepEqual(
     zones.map(asked),

@@ -59,7 +59,7 @@ test("a relayed write remembers the owner it names; a retried write keeps its re
     return { applied: records.length, owner };
   });
   const net = await connected(api);
-  await net.writeRecord(COLLECTION, { location: "ab", id: "1" });
+  await net.writeRecords(COLLECTION, [{ location: "ab", id: "1" }]);
   assert.equal(ids.length, 2);
   assert.deepEqual(ids[0], ids[1]);
   assert.ok(ids[0][0].length > 0);

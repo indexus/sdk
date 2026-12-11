@@ -100,19 +100,19 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
   await timed(
     "write 3 JSON documents",
     async () => {
-      await net.writeRecord(C, {
+      await net.writeRecords(C, [{
         location: "B7k2",
         id: "doc-1",
         metrics: [10, 1.25],
         payload: { title: "Pont", tags: ["a", "b"] },
-      });
-      await net.writeRecord(C, { location: "B7k3", id: "doc-2", metrics: [20, 2.5] });
-      await net.writeRecord(C, {
+      }]);
+      await net.writeRecords(C, [{ location: "B7k3", id: "doc-2", metrics: [20, 2.5] }]);
+      await net.writeRecords(C, [{
         location: "Zz09abcdEFGH",
         id: "doc-3",
         metrics: [5, 0.5],
         payload: { title: "Deep" },
-      });
+      }]);
     },
     3,
   );
@@ -122,12 +122,12 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
   );
 
   // A write with the same id at the same address replaces the record.
-  await net.writeRecord(C, {
+  await net.writeRecords(C, [{
     location: "B7k2",
     id: "doc-1",
     metrics: [11, 1.25],
     payload: { title: "Pont v2" },
-  });
+  }]);
   await eventually(
     () => sums(net, C),
     (s) => s.count === 3 && close(s.metrics[0], 36),
@@ -158,7 +158,7 @@ test("JSON documents: write, sum, replace, read back, delete", { skip }, async (
     ["doc-3", 5, "Deep"],
   ]);
 
-  await net.deleteRecord(C, { location: "B7k3", id: "doc-2" });
+  await net.writeRecords(C, [{ location: "B7k3", id: "doc-2", delete: true }]);
   await eventually(
     () => sums(net, C),
     (s) => s.count === 2 && close(s.metrics[0], 16),
@@ -181,11 +181,11 @@ test(
       const C = "itestReadsWrite1";
       const total = async () =>
         (await session.readZones(C, ["@"])).get("@").reduce((sum, zone) => sum + zone.count(), 0);
-      await session.writeRecord(C, { location: "Q1", id: "a", metrics: [1] });
+      await session.writeRecords(C, [{ location: "Q1", id: "a", metrics: [1] }]);
       assert.equal(await total(), 1);
-      await session.writeRecord(C, { location: "Zz09abcdEFGH", id: "b", metrics: [2] });
+      await session.writeRecords(C, [{ location: "Zz09abcdEFGH", id: "b", metrics: [2] }]);
       assert.equal(await total(), 2);
-      await session.deleteRecord(C, { location: "Q1", id: "a" });
+      await session.writeRecords(C, [{ location: "Q1", id: "a", delete: true }]);
       assert.equal(await total(), 1);
     } finally {
       await single.stop();
@@ -201,7 +201,9 @@ test("a write on one node reaches the sums of the other node's zones", { skip },
   const A = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
   const delays = [];
   for (let i = 0; i < 20; i++) {
-    await net.writeRecord(C, { location: A[i] + A[(i * 7) % 62] + "w", id: `w${i}`, metrics: [1] });
+    await net.writeRecords(C, [
+      { location: A[i] + A[(i * 7) % 62] + "w", id: `w${i}`, metrics: [1] },
+    ]);
     const started = performance.now();
     await eventually(
       () => sums(net, C),
@@ -220,14 +222,14 @@ test("binary payloads come back byte for byte (IXRB)", { skip }, async () => {
   const big = new Uint8Array(200_000).map((_, i) => (i * 31 + (i >> 8)) & 255);
   const small = new Uint8Array([0, 1, 2, 253, 254, 255]);
   await timed("write 200 kB binary payload", () =>
-    net.writeRecord(C, { location: "Q1", id: "blob-big", metrics: [1], payload: big }),
+    net.writeRecords(C, [{ location: "Q1", id: "blob-big", metrics: [1], payload: big }]),
   );
-  await net.writeRecord(C, {
+  await net.writeRecords(C, [{
     location: "Q2",
     id: "blob-blob",
     metrics: [2],
     payload: new Blob([small]),
-  });
+  }]);
 
   const [row] = await timed("read 200 kB binary payload", () =>
     net.readRecords(C, "Q1", { mode: "local", limit: 10 }),
@@ -253,7 +255,7 @@ test("wide metrics: 300-dimension vectors, exact sums and exact kNN", { skip }, 
     () =>
       Promise.all(
         vectors.map((v, i) =>
-          f64.writeRecord(C, { location: location(i), id: `vec-${i}`, metrics: v }),
+          f64.writeRecords(C, [{ location: location(i), id: `vec-${i}`, metrics: v }]),
         ),
       ),
     n,
@@ -385,7 +387,7 @@ test(
       "200 sequential writes",
       async () => {
         for (let i = 0; i < 200; i++)
-          await net.writeRecord(C, { location: loc(i), id: `s${i}`, metrics: [i] });
+          await net.writeRecords(C, [{ location: loc(i), id: `s${i}`, metrics: [i] }]);
       },
       200,
     );
@@ -394,7 +396,7 @@ test(
       () =>
         Promise.all(
           Array.from({ length: 2000 }, (_, i) =>
-            net.writeRecord(C, { location: loc(200 + i), id: `p${i}`, metrics: [1] }),
+            net.writeRecords(C, [{ location: loc(200 + i), id: `p${i}`, metrics: [1] }]),
           ),
         ),
       2000,
@@ -434,9 +436,9 @@ test(
 
 test("bad input is refused before the wire", { skip }, async () => {
   const record = { id: "x", metrics: [1] };
-  await assert.rejects(() => net.writeRecord("short", { ...record, location: "A" }), /16/);
+  await assert.rejects(() => net.writeRecords("short", [{ ...record, location: "A" }]), /16/);
   await assert.rejects(
-    () => net.writeRecord("itestDocuments01", { ...record, location: "A!" }),
+    () => net.writeRecords("itestDocuments01", [{ ...record, location: "A!" }]),
     /alphabet/,
   );
   const empty = await net.readBlocks("itestNothing0000", ["@"]);

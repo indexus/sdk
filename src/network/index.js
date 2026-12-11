@@ -211,23 +211,12 @@ export class Network {
     return this.records.cachedRecords(collection, zone);
   }
 
-  /** POST /records: see Writes#writeRecords. */
+  /**
+   * POST /records: the one write; a record with `delete: true` deletes (only
+   * its location and id are read). See Writes#writeRecords.
+   */
   writeRecords(collection, records, options) {
     return this.writes.writeRecords(collection, records, options);
-  }
-
-  /** Writes one record. */
-  writeRecord(collection, record, options) {
-    return this.writes.writeRecords(collection, [record], options);
-  }
-
-  /** Deletes one record: only its location and id are read. */
-  deleteRecord(collection, { location, id, requestId }, options) {
-    return this.writes.writeRecords(
-      collection,
-      [{ location, id, requestId, delete: true }],
-      options,
-    );
   }
 
   /** GET /children on one peer: see Observed#readChildren. */
