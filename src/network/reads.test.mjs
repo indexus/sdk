@@ -166,3 +166,24 @@ test("a mesh where no host answers leaves the table empty rather than throwing",
 
   await assert.rejects(net.readZone("demo", "aa"), /bootstrap hosts/);
 });
+
+test("on: every listener hears its event until it stops", async () => {
+  const net = await connected(stubApi({ aa: ["aaX"] }), { discovery: false });
+  const heard = { first: [], second: [], stats: 0 };
+  const stopFirst = net.on("activity", (event) => heard.first.push(event.phase));
+  net.on("activity", (event) => heard.second.push(event.phase));
+  net.on("stats", () => heard.stats++);
+  net.on("activity", () => {
+    throw new Error("a listener's error is its own");
+  });
+
+  await net.readZone("demo", "aa");
+  assert.deepEqual(heard.first, ["start", "end"]);
+  stopFirst();
+  await net.readZone("demo", "aa", { mode: "fresh", maxAge: 0 });
+  assert.deepEqual(heard.first, ["start", "end"]);
+  assert.deepEqual(heard.second, ["start", "end", "start", "end"]);
+  net.clearCache();
+  assert.equal(heard.stats, 1);
+  assert.throws(() => net.on("activities", () => {}), RangeError);
+});

@@ -92,8 +92,9 @@ export class Peers {
    *   discoveryThinMs?: number,
    *   discoveryMax?: number,
    *   onGrow?: () => void,
+   *   onChange?: () => void,
    * }} options `onGrow`: the table gained peers, so zones a thinner table
-   *   could not route deserve another read
+   *   could not route deserve another read; `onChange`: the table changed
    */
   constructor({
     link,
@@ -104,6 +105,7 @@ export class Peers {
     discoveryThinMs = 60000,
     discoveryMax = 64,
     onGrow = () => {},
+    onChange = () => {},
   }) {
     this.link = link;
     this.hosts = hosts;
@@ -128,8 +130,7 @@ export class Peers {
     /** @type {Promise<number> | null} */
     this.discovering = null;
     this.onGrow = onGrow;
-    /** @type {null | ((peers: object[]) => void)} */
-    this.onChange = null;
+    this.onChange = onChange;
   }
 
   /** The session seed in the routing alphabet, to compare with node names. */
@@ -154,13 +155,9 @@ export class Peers {
     }));
   }
 
+  /** The table changed. */
   changed() {
-    if (typeof this.onChange !== "function") return;
-    try {
-      this.onChange(this.list());
-    } catch {
-      /* a UI bridge error is not a network error */
-    }
+    this.onChange();
   }
 
   /** @returns {Set<string>} hashes in the table */

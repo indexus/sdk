@@ -27,7 +27,7 @@ export function watchNetwork(network, { post, visible, onWider }) {
   const publishPeers = (peers) =>
     post({ type: "NETWORK_PEERS", payload: { peers, routingKey: routingKey(network) } });
 
-  network.setActivityHandler((event) => {
+  const onActivity = (event) => {
     if (!visible()) return;
     activity.push(event);
     if (activity.length > ACTIVITY_BATCH_MAX) activity.shift();
@@ -39,16 +39,21 @@ export function watchNetwork(network, { post, visible, onWider }) {
       if (events.length === 0) return;
       post({ type: "NETWORK_ACTIVITY", payload: { events, latest: events.at(-1) } });
     }, ACTIVITY_FLUSH_MS);
-  });
-  network.setPeersHandler((peers) => {
+  };
+  const onPeers = (peers) => {
     const list = Array.isArray(peers) ? peers : [];
     publishPeers(list);
     if (list.length > peerCount) onWider();
     peerCount = list.length;
-  });
-  network.setStatsHandler((stats) => {
+  };
+  const onStats = (stats) => {
     if (visible()) post({ type: "NETWORK_STATS", payload: stats });
-  });
+  };
+  const listening = [
+    network.on("activity", onActivity),
+    network.on("peers", onPeers),
+    network.on("stats", onStats),
+  ];
 
   return {
     /** After whenReady: the table the session starts with. */
@@ -76,6 +81,7 @@ export function watchNetwork(network, { post, visible, onWider }) {
     stop() {
       clearTimeout(activityTimer);
       clearInterval(statsTimer);
+      for (const stop of listening) stop();
     },
   };
 }

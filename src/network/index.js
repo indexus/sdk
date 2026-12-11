@@ -15,6 +15,8 @@ import { Observed } from "./observed.js";
 import { ReadStats } from "./stats.js";
 import { debugEnabled, debugLog } from "./debug.js";
 
+/** @typedef {"activity" | "peers" | "stats"} NetworkEvent */
+
 /**
  * What every module calls the network through.
  * @typedef {{
@@ -88,10 +90,8 @@ export class Network {
     if (!Array.isArray(hosts)) throw new TypeError("Network requires its bootstrap hosts");
     this.concurrency = concurrency;
     this._stats = new ReadStats();
-    /** @type {null | ((event: object) => void)} */
-    this._onActivity = null;
-    /** @type {null | ((stats: object) => void)} */
-    this._onStats = null;
+    /** @type {Record<NetworkEvent, Set<(value: object) => void>>} */
+    this._listeners = { activity: new Set(), peers: new Set(), stats: new Set() };
     const attempts = 3;
     this.scheduler = new Scheduler(concurrency, (phase, peer, event) =>
       this._observe(phase, peer, event),
@@ -119,6 +119,7 @@ export class Network {
       discoveryMax,
       // Zones a thinner table answered empty deserve another read.
       onGrow: () => this.reads.forgetEmpty(),
+      onChange: () => this._emit("peers", () => this.peers.list()),
     });
     this.reads = new Reads({
       link,
@@ -299,7 +300,7 @@ export class Network {
     this.records.clear();
     if (owners) this.peers.owners.clear();
     if (stats) this._stats.reset();
-    this._emitStats();
+    this._emit("stats", () => this.stats());
   }
 
   /** Counters of this session's `/blocks` reads. */
@@ -315,31 +316,40 @@ export class Network {
     });
   }
 
-  /** Every peer call, when it starts and when it ends. */
-  setActivityHandler(handler) {
-    this._onActivity = typeof handler === "function" ? handler : null;
+  /**
+   * Listens to the session: `activity`, every peer call when it starts and
+   * when it ends; `peers`, the routing table (listPeers()) each time it
+   * changes; `stats`, the read stats (stats()) when the cache is cleared.
+   * @param {NetworkEvent} event
+   * @param {(value: object) => void} handler
+   * @returns {() => void} stops listening
+   */
+  on(event, handler) {
+    const listeners = this._listeners[event];
+    if (!listeners) {
+      const events = Object.keys(this._listeners).join(", ");
+      throw new RangeError(`Expected a network event among ${events}, got ${event}`);
+    }
+    if (typeof handler !== "function") throw new TypeError("Expected an event handler");
+    listeners.add(handler);
+    return () => listeners.delete(handler);
   }
 
-  /** The routing table, each time it changes. */
-  setPeersHandler(handler) {
-    this.peers.onChange = typeof handler === "function" ? handler : null;
-  }
-
-  /** The read stats, when they are reset. */
-  setStatsHandler(handler) {
-    this._onStats = typeof handler === "function" ? handler : null;
-  }
-
-  _emitStats() {
-    if (typeof this._onStats !== "function") return;
-    try {
-      this._onStats(this.stats());
-    } catch {
-      /* ignore */
+  /** Calls the listeners of `event` with `value()`; a listener's error is its own. */
+  _emit(event, value) {
+    const listeners = this._listeners[event];
+    if (listeners.size === 0) return;
+    const payload = value();
+    for (const handler of listeners) {
+      try {
+        handler(payload);
+      } catch {
+        /* a UI bridge error is not a network error */
+      }
     }
   }
 
-  /** A peer call started or ended: read stats, debug lines and the activity handler. */
+  /** A peer call started or ended: read stats, debug lines and the activity listeners. */
   _observe(phase, peer, event) {
     const hash = event.hash ?? peer?.hash?.() ?? null;
     const ip = event.ip ?? peer?.ip?.() ?? null;
@@ -374,11 +384,6 @@ export class Network {
         });
       }
     }
-    if (typeof this._onActivity !== "function") return;
-    try {
-      this._onActivity({ phase, ...event, hash, ip, port, host });
-    } catch {
-      /* ignore */
-    }
+    this._emit("activity", () => ({ phase, ...event, hash, ip, port, host }));
   }
 }

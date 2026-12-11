@@ -169,6 +169,7 @@ network.readRecords(collection, zone, { mode, limit, cache, signal })
 network.cachedRecords(collection, zone)
 network.writeRecords(collection, records) /* → {applied}; a record with delete: true deletes */
 network.discoverPeers() /* POST /peers to the bootstrap hosts, then GET /peers?near → peers added */
+network.on("activity" | "peers" | "stats", handler) /* → stop(): every peer call, the table, the stats */
 network.readChildren(collection, zone, { peer }), network.readFingerprint(collection, zone, { peer })
 ```
 
