@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { Network } from "./index.js";
 import { Peer } from "../wire/peers.js";
-import { decodeUrl64 } from "../utilities/url64.js";
+import { decodeUrl64 } from "../wire/url64.js";
 import { withBlocks } from "./stub.testkit.mjs";
 
 const FAR = "________________"; // 0xFF… — shares no bit with the zero seed

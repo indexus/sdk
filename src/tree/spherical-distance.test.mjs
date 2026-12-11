@@ -35,7 +35,7 @@ test("spherical bounds include edges and longitude wrapping", () => {
   ]) {
     assert.ok(d.segmentDistance(d.newPoint(point), d.newSegment(bounds)) < 0.001, `${point}: ${bounds}`);
   }
-  // Local uses the root's covering distance to seed its first radius.
+  // Nearby uses the root's covering distance to seed its first radius.
   assert.ok(Math.abs(d.segmentDistance(d.newPoint([30, 0]), d.rootSegment()) - d.ratio()) < 0.001);
 });
 

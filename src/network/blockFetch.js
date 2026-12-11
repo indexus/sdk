@@ -2,8 +2,8 @@
 
 import { Peer } from "../wire/peers.js";
 import { zoneKey, zoneKeyID, parent, ROOT } from "../tree/alphabet.js";
-import { debugEnabled, debugLog } from "../utilities/debug.js";
-import { checkRead } from "../utilities/sharedRead.js";
+import { debugEnabled, debugLog } from "./debug.js";
+import { checkRead } from "../api/transport.js";
 import { normalizeNavigation, normalizeMetrics, transientReadFailure, zonesWithRows } from "./helpers.js";
 
 /**

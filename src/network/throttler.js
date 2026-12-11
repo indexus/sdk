@@ -1,4 +1,4 @@
-import { checkRead, canceledRead } from "../utilities/sharedRead.js";
+import { checkRead, canceledRead } from "../api/transport.js";
 
 export class Throttler {
   constructor(poolLimit) {

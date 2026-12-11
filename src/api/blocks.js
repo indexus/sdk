@@ -2,7 +2,7 @@
 // (core/docs/protocol/wire-block.md). Redirects come in their own section.
 import { peerUrl, requestPeer } from "./transport.js";
 import { BLOCK_CONTENT_TYPE, decodeBlocks } from "../wire/block.js";
-import { encodeUrl64 } from "../utilities/url64.js";
+import { encodeUrl64 } from "../wire/url64.js";
 import { readMetricsOption } from "../network/helpers.js";
 
 function ingressFromHeaders(headers) {

@@ -1,8 +1,8 @@
 // Records: read under a zone, read from one peer's disk, and the cached
-// inventory of a zone that walks and Local read.
+// inventory of a zone that walks and Nearby read.
 
 import { WIDTH, zoneKey, zoneKeyID } from "../tree/alphabet.js";
-import { checkRead } from "../utilities/sharedRead.js";
+import { checkRead } from "../api/transport.js";
 import { transientReadFailure } from "./helpers.js";
 import { RecordReader } from "./recordReader.js";
 

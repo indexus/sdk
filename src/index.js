@@ -26,7 +26,7 @@ export {
 // Read modes. Both go through Network (same readZones / zone-cache code path).
 // Sharing one live Network+cache only holds when both hold the same instance;
 // dashboard Nearby (main) and Aggregate (worker) each construct their own.
-export { Local } from "./local/index.js"; // Nearby — nearest records, ring by ring
+export { Nearby } from "./walk/nearby/index.js"; // Nearby — nearest records, ring by ring
 
 // Networking
 export { Peer } from "./wire/peers.js";
@@ -44,8 +44,8 @@ export { API } from "./api/index.js";
 export { Spherical } from "./tree/spherical.js";
 export { Linear } from "./tree/linear.js";
 
-// Read-path diagnostics — off unless switched on (see utilities/debug.js).
-export { setDebug, setDebugSink, debugEnabled, debugLog } from "./utilities/debug.js";
+// Read-path diagnostics — off unless switched on (see network/debug.js).
+export { setDebug, setDebugSink, debugEnabled, debugLog } from "./network/debug.js";
 
 // Location algebra
 export {
@@ -57,32 +57,32 @@ export {
   zoneKey,
   zoneKeyID,
 } from "./tree/alphabet.js";
-export { encodeUrl64, decodeUrl64 } from "./utilities/url64.js";
+export { encodeUrl64, decodeUrl64 } from "./wire/url64.js";
 
 // Thread-local runtime factories (safe to call inside browser workers).
-export { buildCollectionAndSpace } from "./runtime/index.js";
+export { buildCollectionAndSpace } from "./tree/collection.js";
 
-export { ContentAssets, contentAssetLocation } from "./network/contentAssets.js";
-export { GatewaySession } from "./runtime/gatewaySession.js";
-export { numericFacet, scalarFacet } from "./walk/facets.js";
-export { groupCounts, limitPerGroup } from "./walk/groupCounts.js";
-export { numericStats } from "./walk/numericStats.js";
+export { ContentAssets, contentAssetLocation } from "./asset/index.js";
+export { GatewaySession } from "./network/gateway.js";
+export { numericFacet, scalarFacet } from "./query/facets.js";
+export { groupCounts, limitPerGroup } from "./query/groupCounts.js";
+export { numericStats } from "./query/numericStats.js";
 
-export { fuseRankings } from "./walk/fuseRankings.js";
+export { fuseRankings } from "./query/fuseRankings.js";
 
 // Presence of vocabulary values in covered IXB2 rows.
-export { presenceMasks } from "./walk/presence.js";
-export { buildBM25Index, mergeBM25Statistics } from "./walk/bm25.js";
-export { exactSparseDot } from "./walk/exactSparseDot.js";
-export { exactMaxSim } from "./walk/exactMaxSim.js";
-export { buildIvfIndex } from "./walk/ivf.js";
-export { exactKnn } from "./walk/exactKnn.js";
-export { topByAttribute, topByAttributes } from "./walk/topByAttribute.js";
-export { documentFilter } from "./walk/documentFilter.js";
-export { selectDirectRecords } from "./walk/selectDirectRecords.js";
+export { presenceMasks } from "./query/presence.js";
+export { buildBM25Index, mergeBM25Statistics } from "./query/bm25.js";
+export { exactSparseDot } from "./query/exactSparseDot.js";
+export { exactMaxSim } from "./query/exactMaxSim.js";
+export { buildIvfIndex } from "./query/ivf.js";
+export { exactKnn } from "./query/exactKnn.js";
+export { topByAttribute, topByAttributes } from "./query/topByAttribute.js";
+export { documentFilter } from "./query/documentFilter.js";
+export { selectRecords } from "./query/selectRecords.js";
 
 export { walkLocalChildren } from "./walk/walkLocalChildren.js";
-export { numericHistogram, mergeNumericHistograms, histogramQuantile } from "./walk/numericHistogram.js";
+export { numericHistogram, mergeNumericHistograms, histogramQuantile } from "./query/numericHistogram.js";
 
-export { DocumentUniverse } from "./walk/documentUniverse.js";
-export { mergeSubtreeFingerprints } from "./walk/subtreeFingerprint.js";
+export { DocumentUniverse } from "./query/documentUniverse.js";
+export { mergeSubtreeFingerprints } from "./query/subtreeFingerprint.js";

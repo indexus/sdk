@@ -1,4 +1,4 @@
-import { checkRead } from "../utilities/sharedRead.js";
+import { checkRead } from "../api/transport.js";
 import { checkLocation, checkName, isDirectChild, LOCATION_ALPHABET } from "../tree/alphabet.js";
 
 function appendPair(pairs, known, peer, location) {

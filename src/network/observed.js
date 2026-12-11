@@ -1,11 +1,11 @@
 // Reads addressed to one explicit peer, and the walks built on them: a
 // collection read as the given peers observe it.
 
-import { asyncPool } from "../utilities/network.js";
-import { checkRead } from "../utilities/sharedRead.js";
+import { mapBounded } from "./scheduler.js";
+import { checkRead } from "../api/transport.js";
 import { ROOT } from "../tree/alphabet.js";
 import { walkLocalChildren } from "../walk/walkLocalChildren.js";
-import { MAX_CONTENT_RECORDS } from "../api/wire.js";
+import { MAX_CONTENT_RECORDS } from "../api/limits.js";
 
 /** GET /children on `peer`: the child locations of `zone` it holds. */
 export function readLocalChildren(peer, collection, zone, options = {}) {
@@ -81,10 +81,10 @@ export async function readObservedCollection(
   for (const { peer, location } of pass.observations) {
     if (!locations.has(location)) locations.set(location, Number(peer));
   }
-  // asyncPool preserves input order and drains started reads on failure.
+  // mapBounded preserves input order and drains started reads on failure.
   // A worker draining a 409 must also stop before starting another call.
   let failed = false;
-  const chunks = await asyncPool(
+  const chunks = await mapBounded(
     concurrency,
     [...locations],
     async ([location, first]) => {

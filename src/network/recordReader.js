@@ -1,4 +1,5 @@
-import { SharedRead, checkRead } from "../utilities/sharedRead.js";
+import { checkRead } from "../api/transport.js";
+import { SharedRead } from "./scheduler.js";
 import { Record } from "../tree/record.js";
 import { parent, zoneKey } from "../tree/alphabet.js";
 

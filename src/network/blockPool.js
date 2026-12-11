@@ -1,5 +1,5 @@
-import { MAX_READ_LOCATIONS } from "../api/wire.js";
-import { checkRead, canceledRead } from "../utilities/sharedRead.js";
+import { MAX_READ_LOCATIONS } from "../api/limits.js";
+import { checkRead, canceledRead } from "../api/transport.js";
 import { mergeRawChunks } from "./helpers.js";
 
 /**

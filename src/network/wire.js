@@ -1,6 +1,6 @@
 // One slot on the wire. Reads wait their turn.
 
-import { debugEnabled, debugLog } from "../utilities/debug.js";
+import { debugEnabled, debugLog } from "./debug.js";
 import { now } from "./helpers.js";
 
 /**

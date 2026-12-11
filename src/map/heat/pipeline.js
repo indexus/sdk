@@ -12,7 +12,7 @@ import { createBlockStore, adoptBlocks } from "../../store/index.js";
 import { getGPUContext } from "../../gpu/device.js";
 import { compileExpression } from "../../gpu/combine.js";
 import { createPlanPacker } from "../../gpu/plans.js";
-import { buildCollectionAndSpace } from "../../runtime/index.js";
+import { buildCollectionAndSpace } from "../../tree/collection.js";
 import { OpacityTransition } from "../lib/opacityTransition.js";
 import {
   COLLECTION_DEFAULTS,
@@ -555,7 +555,7 @@ export function createHeatmapPipeline({
       gpuPlan.program = compileExpression(next, names);
       recombine();
     },
-    // The worker bounds these (walk/heat/options.js); a value it cannot read changes nothing.
+    // The worker bounds these (heat/options.js); a value it cannot read changes nothing.
     setPointOverlayMaxPoints: (value) => setOption("SET_POINT_OVERLAY_MAX_POINTS", value),
     setCubeSubdivisionLimit: (value) => setOption("SET_CUBE_SUBDIVISION_LIMIT", value),
     setRequireCompleteChildren: (value) => setOption("SET_REQUIRE_COMPLETE_CHILDREN", value),

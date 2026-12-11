@@ -1,5 +1,5 @@
 // What a Zone and a Record share: where a read placed them relative to its
-// origin. Local fills it (observer.js) and sorts by distance().
+// origin. Nearby fills it (walk/nearby/expand.js) and sorts by distance().
 class Element {
   /**
    * Sets the location data using the provided segments, distances, directions, and overall distance.

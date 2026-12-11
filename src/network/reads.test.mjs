@@ -1,5 +1,5 @@
 /**
- * Nearby (Local) and Aggregate (Grid) share the same Network *code path*:
+ * Nearby (Nearby) and Aggregate (Grid) share the same Network *code path*:
  * readZones, one `/blocks` wire format and one zone cache.
  * A single live Network+cache is shared only when both hold the same instance.
  */

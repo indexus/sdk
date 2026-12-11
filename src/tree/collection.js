@@ -3,6 +3,7 @@ import { Linear } from "./linear.js";
 import { Offset } from "./offset.js";
 import { Mask } from "./mask.js";
 import { charsToNumbers } from "./alphabet.js";
+import { Space } from "./space.js";
 
 const DIMENSIONS = {
   spherical: Spherical,
@@ -64,3 +65,13 @@ class Collection {
 }
 
 export { Collection };
+
+/**
+ * Recreate SDK entities in the thread that uses them. SDK prototypes do not
+ * survive structuredClone, so workers receive plain definitions/config.
+ */
+export function buildCollectionAndSpace(definition) {
+  const collection = new Collection(definition.name, definition.dimensions);
+  const space = new Space(collection.dimensions(), collection.mask(), collection.offset());
+  return { collection, space };
+}

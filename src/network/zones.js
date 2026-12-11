@@ -3,8 +3,8 @@
 import { zoneKey } from "../tree/alphabet.js";
 import { abelianTotal } from "../tree/abelian.js";
 import { blocksToElements } from "../wire/block.js";
-import { debugEnabled, debugLog, signed } from "../utilities/debug.js";
-import { checkRead } from "../utilities/sharedRead.js";
+import { debugEnabled, debugLog, signed } from "./debug.js";
+import { checkRead } from "../api/transport.js";
 import { zonesWithRows } from "./helpers.js";
 
 /**

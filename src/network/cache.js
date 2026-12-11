@@ -1,7 +1,7 @@
 // Children kept after a read.
 
 import { parent, zoneKey } from "../tree/alphabet.js";
-import { putLru, touchLru } from "../utilities/lru.js";
+import { putLru, touchLru } from "../store/lru.js";
 
 /**
  * LRU bump for an existing cache entry; undefined if absent.

@@ -9,7 +9,7 @@ import {
   CELL_POSITION_MODE_METRICS,
   normalizeCellPositionConfig,
 } from "./heatmapConfig.js";
-import { WALK_DEFAULTS, readOptions } from "../../walk/heat/options.js";
+import { WALK_DEFAULTS, readOptions } from "../../heat/options.js";
 
 const BOUNDS = { mode: "bounds", metricLatIndex: 0, metricLngIndex: 0 };
 

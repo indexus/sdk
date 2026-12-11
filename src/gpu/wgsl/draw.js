@@ -11,7 +11,7 @@
 // WebGPU textures have a top-left origin: the normalize vertex shader flips
 // Y so that uv follows the screen.
 
-import { parseColor } from "../../utilities/colorRamp.js";
+import { parseColor } from "../colorRamp.js";
 
 export const MASK_SHADER = /* wgsl */ `
 struct Uniforms {

@@ -36,15 +36,6 @@ export function transientReadFailure(error) {
   );
 }
 
-/** A read stopped by its caller (its signal, or the transport's abort), not a failure. */
-export function isCanceled(error, signal) {
-  return (
-    signal?.aborted === true ||
-    error?.name === "AbortError" ||
-    error?.name === "CanceledError" ||
-    error?.code === "ERR_CANCELED"
-  );
-}
 
 export function randomRoutingKey(byteLength = 16) {
   const bytes = new Uint8Array(byteLength);

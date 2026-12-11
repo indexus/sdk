@@ -19,7 +19,7 @@ export { Mask } from "./mask.js";
 export { Offset } from "./offset.js";
 export { Record } from "./record.js";
 export { Zone } from "./zone.js";
-export { Collection } from "./collection.js";
+export { Collection, buildCollectionAndSpace } from "./collection.js";
 export * from "./abelian.js";
 export {
   decodeDescription,

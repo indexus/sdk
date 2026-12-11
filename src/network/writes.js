@@ -1,7 +1,7 @@
 // Writes: records go to the peer that holds their zone, one IXRB body per peer.
 
 import { zoneKey } from "../tree/alphabet.js";
-import { encodeUrl64 } from "../utilities/url64.js";
+import { encodeUrl64 } from "../wire/url64.js";
 import { randomRoutingKey } from "./helpers.js";
 
 /**

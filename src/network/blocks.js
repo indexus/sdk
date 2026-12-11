@@ -4,7 +4,8 @@
 // them into Zones and Records for `_cache`.
 
 import { zoneKey } from "../tree/alphabet.js";
-import { SharedRead, checkRead } from "../utilities/sharedRead.js";
+import { checkRead } from "../api/transport.js";
+import { SharedRead } from "./scheduler.js";
 import { normalizeNavigation, normalizeMetrics, zonesWithRows, mergeRawChunks } from "./helpers.js";
 
 /**

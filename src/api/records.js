@@ -1,6 +1,6 @@
 // /records: records read and written as IXRB (core/docs/protocol/wire-block.md).
 import { peerUrl, requestPeer, waitForRetry } from "./transport.js";
-import { MAX_CONTENT_RECORDS } from "./wire.js";
+import { MAX_CONTENT_RECORDS } from "./limits.js";
 import { RECORDS_CONTENT_TYPE, decodeRecords, encodeRecords } from "../wire/records.js";
 
 function checkLimit(limit) {

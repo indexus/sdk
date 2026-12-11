@@ -1,4 +1,4 @@
-import { WALK_DEFAULTS } from "../../walk/heat/options.js";
+import { WALK_DEFAULTS } from "../../heat/options.js";
 
 // Defaults of the heat walk and layer, the same for every collection: what a
 // collection's metrics mean (which column a point shows, where a centroid

@@ -1,5 +1,24 @@
-import { checkRead, canceledRead } from "../utilities/sharedRead.js";
-import { getHostFromIP } from "../utilities/network.js";
+
+/** A read stopped by its caller: the error every canceled read rejects with. */
+export function canceledRead(signal) {
+  if (signal?.reason?.code === "ETIMEDOUT") return signal.reason;
+  return Object.assign(new Error("Read canceled"), { name: "AbortError", code: "ERR_CANCELED" });
+}
+
+/** Throws the canceled-read error once `signal` is aborted. */
+export function checkRead(signal) {
+  if (signal?.aborted) throw canceledRead(signal);
+}
+
+/** A read stopped by its caller (its signal, or the transport's abort), not a failure. */
+export function isCanceled(error, signal) {
+  return (
+    signal?.aborted === true ||
+    error?.name === "AbortError" ||
+    error?.name === "CanceledError" ||
+    error?.code === "ERR_CANCELED"
+  );
+}
 
 /** The one fetch path of the SDK: address, authorization, cancellation and deadline of a peer call. */
 export function peerUrl(protocol, ip, port, path, gateway) {
@@ -8,7 +27,7 @@ export function peerUrl(protocol, ip, port, path, gateway) {
     const host = encodeURIComponent(String(ip || "").trim() || "127.0.0.1");
     return `${gateway.replace(/\/$/, "")}/${host}/${port}${suffix}`;
   }
-  return `${protocol}://${getHostFromIP(ip)}:${port}${suffix}`;
+  return `${protocol}://${ip.includes(":") ? `[${ip}]` : ip}:${port}${suffix}`;
 }
 
 export function authHeaders(extra = {}) {

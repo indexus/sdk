@@ -1,6 +1,6 @@
 import { checkLocation, checkName, ROOT } from "../tree/alphabet.js";
-import { asyncPool } from "../utilities/network.js";
-import { checkRead } from "../utilities/sharedRead.js";
+import { mapBounded } from "./scheduler.js";
+import { checkRead } from "../api/transport.js";
 import { peerUrl } from "../api/transport.js";
 
 // Only a token returned by this module can carry a trusted in-process baseline.
@@ -89,8 +89,8 @@ export async function refreshObservedCut(
     charge();
     return this.readLocalFingerprint(peer, collection, node.location, options);
   };
-  // Each worker issues one call. asyncPool stops dispatch and drains on failure.
-  const pool = (nodes, work) => asyncPool(concurrency, nodes, work, { signal: options.signal });
+  // Each worker issues one call. mapBounded stops dispatch and drains on failure.
+  const pool = (nodes, work) => mapBounded(concurrency, nodes, work, { signal: options.signal });
   function markUnchanged(node) {
     if (node.leaf) states.set(node.location, "unchanged");
     else for (const child of node.children.values()) markUnchanged(child);

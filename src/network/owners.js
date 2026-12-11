@@ -1,6 +1,6 @@
 // The peer that last answered a zone.
 
-import { putLru } from "../utilities/lru.js";
+import { putLru } from "../store/lru.js";
 
 /**
  * XOR-nearest peer for `id`, skipping peers already on the redirect path.
