@@ -15,7 +15,7 @@ describe("shouldAcceptSearch", () => {
     );
     assert.equal(
       shouldAcceptSearch({
-        surface: "aggregate",
+        surface: "sum",
         drillInFlight: false,
         searchInFlight: false,
       }),

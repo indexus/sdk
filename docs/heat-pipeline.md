@@ -1,6 +1,6 @@
 # Heat pipeline — contract
 
-Status: contract of the aggregated map (dashboard heatmap, Explore's real
+Status: contract of the heat map (dashboard heatmap, Explore's real
 estate and weather layers): how it reads blocks from the network and draws
 them on the GPU. The former CPU pipeline was removed; its outputs on the
 walk fixtures are frozen in `src/walk/testdata/v1-reference.json` and the

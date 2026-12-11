@@ -224,7 +224,7 @@ export function suffixAt(block, row) {
 // SetWireProperties): metric 2 truncated to an integer, metrics 3 and 4, and
 // nothing at 0 and 1. The element layer still reads that shape: an app's
 // heat rules may read metrics 0 and 1 only when they are there, so filling
-// them could change the heatmap of every aggregated cell, and would fill the
+// them could change the heatmap of every summed cell, and would fill the
 // viewport averages that v1 leaves empty. Elements keep the v1 view
 // until that change is decided; the blocks keep every column.
 const V1_METRICS = [2, 3, 4];

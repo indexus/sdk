@@ -1,7 +1,7 @@
 /**
  * Client-side diagnostics for the read path.
  *
- * The Aggregate view is a tree of sums, and a sum reports a wrong answer the
+ * The heat map is a tree of sums, and a sum reports a wrong answer the
  * same way it reports a right one — silently. These channels exist so a bad
  * number can be traced to the step that produced it: what the wire carried,
  * what survived decoding, and what the refresh pass actually changed.
@@ -11,7 +11,7 @@
  *   __INDEXUS_DEBUG__ = true                 // every channel
  *   __INDEXUS_DEBUG__ = "sets,refresh,reconcile"
  *
- * In a Web Worker the main-thread global is a different realm. Aggregate
+ * In a Web Worker the main-thread global is a different realm. The heat map
  * passes `debugSdk` on INIT, and the worker mirrors each line back to the
  * page console via `setDebugSink` → `DEBUG_LOG`.
  */
@@ -64,7 +64,7 @@ export function setDebug(config) {
 }
 
 /**
- * Optional fan-out used by the Aggregate worker to mirror lines into the
+ * Optional fan-out used by the heat worker to mirror lines into the
  * page DevTools console (worker `console` is a separate realm).
  * @param {null | ((channel: string, event: string, fields?: object) => void)} fn
  */
@@ -90,7 +90,7 @@ export function debugEnabled(channel) {
  */
 export function debugLog(channel, event, fields) {
   if (!debugEnabled(channel)) return;
-  // When a sink mirrors into the page console (Aggregate worker → DEBUG_LOG),
+  // When a sink mirrors into the page console (heat worker → DEBUG_LOG),
   // skip the local console — otherwise every line appears twice in DevTools.
   if (sink) {
     try {

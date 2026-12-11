@@ -99,7 +99,7 @@ export function useHeatmap(props) {
     valueMetricIndex = COLLECTION_DEFAULTS.valueMetricIndex,
     childVirtualizationEnabled = COLLECTION_DEFAULTS.childVirtualizationEnabled,
     bearer,
-    surface = "aggregate",
+    surface = "sum",
     autoDelta = false,
   } = options;
 
@@ -198,7 +198,7 @@ export function useHeatmap(props) {
       valueMetricIndex,
       childVirtualizationEnabled: childVirtualizationEnabled !== false,
       debugHeatmap: gridOpt?.debugHeatmap === true,
-      surface: latest.current.props.surface === "nearby" ? "nearby" : "aggregate",
+      surface: latest.current.props.surface === "nearby" ? "nearby" : "sum",
       autoDelta: latest.current.props.autoDelta === true,
     });
     heatRef.current = next;

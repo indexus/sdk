@@ -601,7 +601,7 @@ export function createHeatmapPipeline({
     },
     loadPolygon: (geojson) => geojson && post("LOAD_POLYGON", geojson),
     setSurface: (surface) =>
-      post("SET_SURFACE", { surface: surface === "nearby" ? "nearby" : "aggregate" }),
+      post("SET_SURFACE", { surface: surface === "nearby" ? "nearby" : "sum" }),
     setAutoDelta: (enabled) => post("SET_AUTO_DELTA", { enabled: enabled === true }),
     search(opts = {}) {
       const requestId =

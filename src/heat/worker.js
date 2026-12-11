@@ -76,7 +76,7 @@ export function createHeatWorker(env) {
   let options = readOptions({});
   let ready = false;
   let visible = true;
-  let surface = "aggregate";
+  let surface = "sum";
   let polygon = null;
   /** {zoom, strict (serialized bounds), window} of the last MOVE. */
   let camera = null;
@@ -329,7 +329,7 @@ export function createHeatWorker(env) {
   function refresh({ snap = false } = {}) {
     clearTimeout(refreshTimer);
     refreshTimer = null;
-    if (!ready || !visible || !camera || surface !== "aggregate") return;
+    if (!ready || !visible || !camera || surface !== "sum") return;
     // a column swap in progress: zones hold two column sets, no plan until it ends
     if (swapping) {
       refreshPending = true;
@@ -478,7 +478,7 @@ export function createHeatWorker(env) {
    * read budget and camera moves.
    */
   async function reconcile(force) {
-    if (!ready || !camera || surface !== "aggregate") return;
+    if (!ready || !camera || surface !== "sum") return;
     if (reconciling) {
       reconcileFollowUp = reconcileFollowUp || force;
       return;
@@ -559,7 +559,7 @@ export function createHeatWorker(env) {
     options = readOptions(payload);
     columns =
       Array.isArray(payload.columns) && payload.columns.length ? payload.columns.map(Number) : null;
-    surface = payload.surface === "nearby" ? "nearby" : "aggregate";
+    surface = payload.surface === "nearby" ? "nearby" : "sum";
     const built = buildCollectionAndSpace(payload.collection);
     space = built.space;
     collection = built.collection.name();
@@ -598,7 +598,7 @@ export function createHeatWorker(env) {
       return;
     }
     pendingMove = null;
-    if (surface !== "aggregate") return;
+    if (surface !== "sum") return;
     lastMoveAt = now();
     moveId++;
     const strict = payload.strictBounds || payload.bounds;
@@ -648,7 +648,7 @@ export function createHeatWorker(env) {
   }
 
   function setSurface(next) {
-    surface = next === "nearby" ? "nearby" : "aggregate";
+    surface = next === "nearby" ? "nearby" : "sum";
     if (surface === "nearby") {
       abortReads();
     } else {

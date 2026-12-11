@@ -50,7 +50,7 @@ export function createNearbySearch({ space, network, collection, post }) {
       const respond = (body) => post({ type: "SEARCH_RESULT", payload: { requestId, ...body } });
       if (!shouldAcceptSearch({ surface, drillInFlight: drilling, searchInFlight: inFlight })) {
         const busy = drilling ? "drill-in-flight" : "search-in-flight";
-        const error = surface !== "nearby" ? "surface-aggregate" : busy;
+        const error = surface !== "nearby" ? "surface-sum" : busy;
         return respond({ error, records: [], peers: 0 });
       }
       const lat = Number(payload?.lat);
