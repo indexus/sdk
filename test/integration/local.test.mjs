@@ -368,9 +368,9 @@ test(
 test("verification: fingerprints and local children agree with the data", { skip }, async () => {
   const C = "itestDocuments01";
   const peer = net.peers.ingress();
-  const fingerprint = await net.readLocalFingerprint(C, "@", { peer });
+  const fingerprint = await net.readFingerprint(C, "@", { peer });
   if (fingerprint !== null) assert.match(fingerprint.fingerprint, /^[0-9a-f]{64}$/);
-  const children = await net.readLocalChildren(C, "@", { peer });
+  const children = await net.readChildren(C, "@", { peer });
   assert.ok(Array.isArray(children));
 });
 

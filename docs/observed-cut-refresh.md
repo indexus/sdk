@@ -1,6 +1,6 @@
 # Recheck local subtree content on demand
 
-`network.readLocalFingerprint(collection, zone, { peer, signal })` probes one
+`network.readFingerprint(collection, zone, { peer, signal })` probes one
 peer and address with `GET /fingerprint` (104 bytes). The result is
 `{ fingerprint, guard, monoid }`: the opaque subtree fingerprint, the disk
 observation guard and the raw content monoid, or `null` when the peer has
@@ -8,7 +8,7 @@ no observation of the subtree (204). A subtree
 covers its direct rows and descendants. The same content on a different peer
 belongs to a different observation.
 
-`network.refreshObservedCut(collection, locations, { peer, ...options })` compares
+`network.refreshObservedCut(collection, zones, { peer, ...options })` compares
 a fixed list of disjoint subtree locations on that peer. The first probe addresses their
 nearest common ancestor. For `["aa0", "aa1"]` it starts at `aa`. A single
 leaf uses its own address, including when initializing a fingerprint-only

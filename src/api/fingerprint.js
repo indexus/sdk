@@ -17,7 +17,7 @@ const zero = (bytes) => bytes.every((b) => b === 0);
  *   monoid: { algorithm: string, sum: string, count: string },
  * } | null>} hex tokens; null when the peer has no observation (204)
  */
-export async function readLocalFingerprint(protocol, peer, collection, zone, options = {}) {
+export async function readFingerprint(protocol, peer, collection, zone, options = {}) {
   checkName(collection);
   checkLocation(zone);
   const { status, headers, data } = await requestPeer(

@@ -141,7 +141,7 @@ test("a table that grows forgets the zones read empty", async () => {
   const key = ZoneCache.key(COLLECTION, "orphan", "f32");
   assert.equal(net.reads.cache.get(key)?.answer, null, "read empty");
 
-  const added = await net.discoverMesh();
+  const added = await net.discoverPeers();
   assert.ok(added >= 1, `owner folded into the table (added=${added})`);
   assert.equal(net.reads.cache.get(key), undefined, "the empty zone is forgotten");
 });

@@ -86,18 +86,18 @@ export function makeBlock(parent, rows, metricCount = METRICS) {
 }
 
 /**
- * The blocks a node serves for `zone`: one row per item when the zone holds
- * at most `itemThreshold` points, otherwise one Zone row per child character
+ * The blocks a node serves for `zone`: one row per record when the zone holds
+ * at most `recordThreshold` points, otherwise one Zone row per child character
  * (metrics rounded to float32 once, as the encoder does).
  */
-export function serve(points, zone, { itemThreshold = 8 } = {}) {
+export function serve(points, zone, { recordThreshold = 8 } = {}) {
   const prefix = zone === ROOT ? "" : zone;
   const inside = points.filter(
     (p) => p.location.startsWith(prefix) && p.location.length > prefix.length,
   );
   if (inside.length === 0) return [];
   const metricCount = Math.max(METRICS, ...inside.map((p) => p.metrics.length));
-  if (inside.length <= itemThreshold) {
+  if (inside.length <= recordThreshold) {
     return [
       makeBlock(
         zone,
@@ -126,12 +126,12 @@ export function serve(points, zone, { itemThreshold = 8 } = {}) {
  * served with Sets is drilled down to `maxDepth` characters, except `skip`.
  * @returns {Map<string, RowsBlock[]>}
  */
-export function drill(points, { maxDepth = 3, itemThreshold = 8, skip = [] } = {}) {
+export function drill(points, { maxDepth = 3, recordThreshold = 8, skip = [] } = {}) {
   const zones = new Map();
   const queue = [ROOT];
   while (queue.length) {
     const zone = queue.shift();
-    const blocks = serve(points, zone, { itemThreshold });
+    const blocks = serve(points, zone, { recordThreshold });
     zones.set(zone, blocks);
     const depth = zone === ROOT ? 0 : zone.length;
     if (depth >= maxDepth || blocks.length === 0 || blocks[0].suffixChars !== 1) continue;

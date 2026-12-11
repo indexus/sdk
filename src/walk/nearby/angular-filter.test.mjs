@@ -7,21 +7,21 @@ import { Record } from "../../tree/record.js";
 import { Zone } from "../../tree/zone.js";
 
 function buildTree(name, space, points) {
-  // Build a 3-level tree: '@' -> depth 1 -> depth 2 -> terminal Items (depth 16).
+  // Build a 3-level tree: '@' -> depth 1 -> depth 2 -> terminal Records (depth 16).
   const byPrefix1 = new Map();
   const byPrefix2 = new Map();
-  const items = [];
+  const records = [];
   for (const [id, coords] of points) {
     const hash = space.encode(space.newPoint([coords]), 16);
-    const item = new Record(name, hash, [1], id);
-    item._terminal = true;
-    items.push({ id, coords, hash, item });
+    const record = new Record(name, hash, [1], id);
+    record._terminal = true;
+    records.push({ id, coords, hash, record });
     const p1 = hash.slice(0, 1);
     const p2 = hash.slice(0, 2);
     if (!byPrefix1.has(p1)) byPrefix1.set(p1, new Set());
     byPrefix1.get(p1).add(p2);
     if (!byPrefix2.has(p2)) byPrefix2.set(p2, []);
-    byPrefix2.get(p2).push(item);
+    byPrefix2.get(p2).push(record);
   }
 
   const children = new Map();
@@ -30,21 +30,21 @@ function buildTree(name, space, points) {
     let count = 0;
     const lvl2 = [];
     for (const p2 of p2Set) {
-      const leafItems = byPrefix2.get(p2);
-      count += leafItems.length;
-      lvl2.push(new Zone(name, p2, leafItems.length, [leafItems.length]));
-      children.set(p2, leafItems);
+      const leafRecords = byPrefix2.get(p2);
+      count += leafRecords.length;
+      lvl2.push(new Zone(name, p2, leafRecords.length, [leafRecords.length]));
+      children.set(p2, leafRecords);
     }
     rootChildren.push(new Zone(name, p1, count, [count]));
     children.set(p1, lvl2);
   }
   children.set("@", rootChildren);
-  return { items, children };
+  return { records, children };
 }
 
-function oracleFilter(dimension, space, origin, distanceRange, angleRange, items) {
+function oracleFilter(dimension, space, origin, distanceRange, angleRange, records) {
   const filter = dimension.newFilter(distanceRange, angleRange);
-  return items
+  return records
     .filter(({ hash }) => {
       const [seg] = space.decode(hash);
       const dist = dimension.segmentDistance(origin, seg);
@@ -61,7 +61,7 @@ async function runAllPages(local, emitted) {
     await local.search();
     if (emitted.length === before) break;
   }
-  return emitted.map((item) => item.id()).sort();
+  return emitted.map((record) => record.id()).sort();
 }
 
 test("Nearby paginated search matches exhaustive oracle across North wraparound, South, and parallel-tangent sectors", async () => {
@@ -88,7 +88,7 @@ test("Nearby paginated search matches exhaustive oracle across North wraparound,
     points.push([`ring-${k}`, [40 + 4 * Math.cos(rad), 4 * Math.sin(rad)]]);
   }
 
-  const { items, children } = buildTree(name, space, points);
+  const { records, children } = buildTree(name, space, points);
   const network = {
     concurrency: 4,
     readZones: readZonesOf(async (_name, location) => children.get(location) ?? []),
@@ -103,8 +103,8 @@ test("Nearby paginated search matches exhaustive oracle across North wraparound,
 
   for (const tc of cases) {
     const origin = dimension.newPoint(tc.origin);
-    const expected = oracleFilter(dimension, space, origin, tc.dist, tc.angle, items);
-    assert.ok(expected.length > 0, `${tc.label}: expected at least one matching item`);
+    const expected = oracleFilter(dimension, space, origin, tc.dist, tc.angle, records);
+    assert.ok(expected.length > 0, `${tc.label}: expected at least one matching record`);
 
     const emitted = [];
     const local = new Nearby(

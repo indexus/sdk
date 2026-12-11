@@ -66,13 +66,13 @@ const METRICS = {
   lngOffset: 180,
 };
 
-/** Zones answering with items below `itemThreshold` points: coarse cells split from rows. */
-function itemZones(points, itemThreshold) {
+/** Zones answering with records below `recordThreshold` points: coarse cells split from rows. */
+function recordZones(points, recordThreshold) {
   const zones = new Map();
   const queue = [ROOT];
   while (queue.length) {
     const zone = queue.shift();
-    const blocks = serve(points, zone, { itemThreshold });
+    const blocks = serve(points, zone, { recordThreshold });
     zones.set(zone, blocks);
     if (!blocks.length || blocks[0].suffixChars !== 1) {
       continue;
@@ -94,7 +94,7 @@ function itemZones(points, itemThreshold) {
 function fixture({ seed = 7, count = 600, virtual = false } = {}) {
   const space = makeSpace();
   const points = randomPoints(space, { seed, count });
-  const zones = virtual ? itemZones(points, 40) : drill(points, { maxDepth: 3 });
+  const zones = virtual ? recordZones(points, 40) : drill(points, { maxDepth: 3 });
   const index = createZoneIndex(space);
   const store = ingestAll(index, zones);
   const blocks = {

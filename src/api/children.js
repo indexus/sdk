@@ -7,7 +7,7 @@ import { peerUrl, requestPeer } from "./transport.js";
  * children this one does not.
  * @returns {Promise<string[]>} the child locations held on this peer
  */
-export async function readLocalChildren(protocol, peer, collection, zone, options = {}) {
+export async function readChildren(protocol, peer, collection, zone, options = {}) {
   checkName(collection);
   checkLocation(zone);
   const { data } = await requestPeer(

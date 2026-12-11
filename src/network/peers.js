@@ -278,8 +278,8 @@ export class Peers {
   }
 
   /** Remembers who served a zone, so the next read skips the redirect. */
-  rememberOwner(collection, location, peer) {
-    if (peer) putLru(this.owners, zoneKey(collection, location), peer, OWNERS_MAX);
+  rememberOwner(collection, zone, peer) {
+    if (peer) putLru(this.owners, zoneKey(collection, zone), peer, OWNERS_MAX);
   }
 
   /**
@@ -287,8 +287,8 @@ export class Peers {
    * not excluded.
    * @param {Set<string>} [excluded] hashes already tried
    */
-  owner(collection, location, excluded) {
-    const key = zoneKey(collection, location);
+  owner(collection, zone, excluded) {
+    const key = zoneKey(collection, zone);
     const peer = this.owners.get(key);
     if (!peer || excluded?.has(peer.hash())) return null;
     if (this.table.nearest(peer.id())?.hash() !== peer.hash()) {
@@ -311,8 +311,8 @@ export class Peers {
   }
 
   /** The peer to ask first for a zone: its known owner, else the nearest. */
-  zonePeer(collection, location) {
-    return this.owner(collection, location) || this.table.nearest(zoneKeyID(collection, location));
+  zonePeer(collection, zone) {
+    return this.owner(collection, zone) || this.table.nearest(zoneKeyID(collection, zone));
   }
 
   // --- Discovery
@@ -324,13 +324,13 @@ export class Peers {
    * @param {Peer | null} [from] defaults to the ingress
    * @returns {Promise<number>} peers added
    */
-  async discoverMesh(from = null) {
+  async discoverNeighbors(from = null) {
     const peer = from ?? this.ingress();
     if (!peer) return 0;
     let contacts;
     try {
       const near = encodeFixed(this.routingKey, peer.hash().length);
-      contacts = await this.link.call(peer, "discoverMesh", () =>
+      contacts = await this.link.call(peer, "neighbors", () =>
         this.link.api.neighbors(this.link.protocol, peer, near, this.link.options()),
       );
     } catch {
@@ -351,7 +351,7 @@ export class Peers {
   }
 
   _discover() {
-    this.discovering = this.discoverMesh()
+    this.discovering = this.discoverNeighbors()
       .catch(() => 0)
       .finally(() => {
         this.discovering = null;
@@ -386,9 +386,10 @@ export class Peers {
    * POST /peers to every bootstrap host, after the seeds of a previous
    * session: the first read is then routable without a round trip, and a
    * session survives a bootstrap host being down. Then one introduction to
-   * the mesh.
+   * the mesh (discoverNeighbors), when `neighbors` (by default `discovery`).
+   * @returns {Promise<number>} peers the neighbors step added
    */
-  async discoverPeers() {
+  async discoverPeers({ neighbors = this.discovery } = {}) {
     const known = this.known();
     let seeded = 0;
     for (const contact of this.seeds) if (this.insert(contact, known)) seeded++;
@@ -399,7 +400,7 @@ export class Peers {
         const [ip, port] = host.split("|");
         const ping = () => this.link.api.ping(this.link.protocol, ip, port, this.link.options());
         return this.link
-          .call(null, "discoverPeers", ping, { host, ip, port: Number(port) })
+          .call(null, "ping", ping, { host, ip, port: Number(port) })
           .catch(() => {
             console.warn(`Failed to add bootstrap peer with host ${host}.`);
             return null;
@@ -409,16 +410,15 @@ export class Peers {
     const peers = answered.filter(Boolean);
     if (peers.length === 0 && seeded === 0) {
       console.error("Error initializing peers: no bootstrap host answered.");
-      return;
+      return 0;
     }
     if (peers.length === 0)
       console.warn(`No bootstrap host answered; routing on ${seeded} restored peers.`);
     const refreshed = this.known();
     for (const peer of peers) this.insert(peer, refreshed);
     this.changed();
-    if (this.discovery) {
-      this.discoveredAt = Date.now();
-      await this.discoverMesh();
-    }
+    if (!neighbors) return 0;
+    this.discoveredAt = Date.now();
+    return this.discoverNeighbors();
   }
 }

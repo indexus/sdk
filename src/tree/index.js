@@ -1,5 +1,5 @@
 // The address algebra of Indexus: one binary tree for nodes, collections,
-// zones and items. See docs/layers.md. Pure: no I/O, no globals. Inside the
+// zones and records. See docs/layers.md. Pure: no I/O, no globals. Inside the
 // SDK, modules import the file they need; this index names the stable surface.
 export {
   ROOT,
@@ -20,7 +20,7 @@ export { Offset } from "./offset.js";
 export { Record } from "./record.js";
 export { Zone } from "./zone.js";
 export { Collection, buildCollectionAndSpace } from "./collection.js";
-export * from "./abelian.js";
+export * from "./sum.js";
 export {
   decodeDescription,
   encodeDescription,

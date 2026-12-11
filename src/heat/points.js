@@ -56,19 +56,19 @@ export function createPointOverlay({ space, index, network, collection, options,
     return (Number.isFinite(metric) ? metric : 0) / count;
   }
 
-  function read(prefix, threshold) {
-    if (reads.has(prefix) || reads.size >= MAX_READS) return;
-    if ((retryAt.get(prefix) ?? 0) > Date.now()) return;
-    const entry = { prefix, controller: new AbortController() };
-    reads.set(prefix, entry);
+  function read(zone, threshold) {
+    if (reads.has(zone) || reads.size >= MAX_READS) return;
+    if ((retryAt.get(zone) ?? 0) > Date.now()) return;
+    const entry = { zone, controller: new AbortController() };
+    reads.set(zone, entry);
     network
-      .readRecords(collection, prefix, { limit: threshold, cache: true, signal: entry.controller.signal })
-      .then(() => retryAt.delete(prefix))
+      .readRecords(collection, zone, { limit: threshold, cache: true, signal: entry.controller.signal })
+      .then(() => retryAt.delete(zone))
       .catch((error) => {
-        if (!isCanceled(error, entry.controller.signal)) retryAt.set(prefix, Date.now() + RETRY_MS);
+        if (!isCanceled(error, entry.controller.signal)) retryAt.set(zone, Date.now() + RETRY_MS);
       })
       .finally(() => {
-        if (reads.get(prefix) === entry) reads.delete(prefix);
+        if (reads.get(zone) === entry) reads.delete(zone);
         onRead();
       });
   }
@@ -81,16 +81,16 @@ export function createPointOverlay({ space, index, network, collection, options,
      */
     overlay(plan, view, rect) {
       const threshold = options.maxPoints;
-      const visibleItemCount = Math.round(plan.stats.totalCount);
-      const none = { showPoints: false, count: 0, buffer: null, visibleItemCount, threshold };
-      if (!visibleItemCount || visibleItemCount > threshold) return none;
-      const prefixes = visiblePrefixes(view, threshold);
-      if (!prefixes) return none;
+      const visibleRecordCount = Math.round(plan.stats.totalCount);
+      const none = { showPoints: false, count: 0, buffer: null, visibleRecordCount, threshold };
+      if (!visibleRecordCount || visibleRecordCount > threshold) return none;
+      const zones = visiblePrefixes(view, threshold);
+      if (!zones) return none;
       const records = [];
       let complete = true;
-      for (const prefix of prefixes) {
-        const cached = network.cachedRecords(collection, prefix);
-        if (!cached || cached.stale) read(prefix, threshold);
+      for (const zone of zones) {
+        const cached = network.cachedRecords(collection, zone);
+        if (!cached || cached.stale) read(zone, threshold);
         if (cached) records.push(...cached.records);
         else complete = false;
       }
@@ -98,7 +98,7 @@ export function createPointOverlay({ space, index, network, collection, options,
       try {
         const points = terminalPoints(records, rect, threshold, position, value);
         if (!points.count) return none;
-        return { ...points, showPoints: true, visibleItemCount: points.count, threshold };
+        return { ...points, showPoints: true, visibleRecordCount: points.count, threshold };
       } catch (error) {
         if (error?.code !== "POINT_BUDGET") {
           post({ type: "ERROR", payload: `pointOverlay: ${error?.message || error}` });
@@ -109,10 +109,10 @@ export function createPointOverlay({ space, index, network, collection, options,
 
     /** Reads outside `view` (all of them without one) stop, without a retry penalty. */
     cancel(view = null) {
-      for (const [prefix, entry] of reads) {
-        if (view && space.overlap(view, space.decode(prefix)).overlap) continue;
+      for (const [zone, entry] of reads) {
+        if (view && space.overlap(view, space.decode(zone)).overlap) continue;
         entry.controller.abort();
-        reads.delete(prefix);
+        reads.delete(zone);
       }
     },
   };

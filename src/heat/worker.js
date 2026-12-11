@@ -450,7 +450,7 @@ export function createHeatWorker(env) {
       pointKeys: points.keys ?? [],
       pointsPending: points.pending === true,
       pointMetrics: points.recordMetrics ?? [],
-      visibleItemCount: points.visibleItemCount,
+      visibleRecordCount: points.visibleRecordCount,
       pointThreshold: points.threshold,
       zoneSubdivisionThreshold: options.limit,
       requireCompleteChildren: options.requireCompleteChildren,
@@ -755,7 +755,7 @@ export function createHeatWorker(env) {
           if (nearby) return await nearby.search(payload, { surface, drilling: inflight.size > 0 });
           return post({
             type: "SEARCH_RESULT",
-            payload: { requestId: payload?.requestId, error: "network-not-ready", items: [] },
+            payload: { requestId: payload?.requestId, error: "network-not-ready", records: [] },
           });
         case "STATS": {
           const result = { requestId: payload?.requestId, totalCount: 0, metricSums: [] };

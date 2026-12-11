@@ -210,7 +210,7 @@ export function suffixAt(block, row) {
   return suffix;
 }
 
-// v1 carries three metrics of an Abelian (core/indexus/wire.go
+// v1 carries three metrics of a Sum (core/indexus/wire.go
 // SetWireProperties): metric 2 truncated to an integer, metrics 3 and 4, and
 // nothing at 0 and 1. The element layer still reads that shape: an app's
 // heat rules may read metrics 0 and 1 only when they are there, so filling

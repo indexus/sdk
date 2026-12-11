@@ -221,11 +221,11 @@ test("blocksToElements builds the v1 Record/Zone shape", () => {
   assert.deepEqual(set.metrics(), v1View(0, 0, 0));
   assert.deepEqual(byHash.get("7a").metrics(), v1View(7, 0, 0));
 
-  const item = byHash.get("a");
-  assert.equal(item.constructor.name, "Record");
-  assert.equal(item.count(), 1);
-  assert.equal(item.id(), "a");
-  assert.deepEqual(item.metrics(), v1View(0, 0, 0));
+  const record = byHash.get("a");
+  assert.equal(record.constructor.name, "Record");
+  assert.equal(record.count(), 1);
+  assert.equal(record.id(), "a");
+  assert.deepEqual(record.metrics(), v1View(0, 0, 0));
   assert.ok(elements.every((element) => element._terminal === false));
 });
 

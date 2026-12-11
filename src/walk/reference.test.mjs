@@ -275,14 +275,14 @@ test("parity: three tiers, and an empty slot falls back to a coarser tier", (t) 
 });
 
 test("parity: child virtualisation, items below the zones", (t) => {
-  // Zones of at most 40 points answer with items, so coarse cells split from them.
+  // Zones of at most 40 points answer with records, so coarse cells split from them.
   const space = makeSpace();
   const points = randomPoints(space, { seed: 21, count: 500 });
   const zones = new Map();
   const queue = [ROOT];
   while (queue.length) {
     const zone = queue.shift();
-    const blocks = serve(points, zone, { itemThreshold: 40 });
+    const blocks = serve(points, zone, { recordThreshold: 40 });
     zones.set(zone, blocks);
     if (!blocks.length || blocks[0].suffixChars !== 1) continue;
     for (const p of points) {
@@ -318,7 +318,7 @@ test("parity: child virtualisation, items below the zones", (t) => {
 test("parity: anchors nudged into the strict view, virtual cells only", (t) => {
   const space = makeSpace();
   const points = randomPoints(space, { seed: 4, count: 300 });
-  const zones = new Map([...drill(points, { maxDepth: 2, itemThreshold: 400 })]);
+  const zones = new Map([...drill(points, { maxDepth: 2, recordThreshold: 400 })]);
   const fixture = setup({ points, zones });
   const ref = reference(t);
   for (const zoom of [1, 2, 3]) {
@@ -354,7 +354,7 @@ test("parity: viewport stats equal summarizeViewport", (t) => {
 });
 
 test("a folded deep row (count > 1) keeps its mass and the walk descends", () => {
-  // Two items truncated to the same key arrive as one row of count 2, more
+  // Two records truncated to the same key arrive as one row of count 2, more
   // than one character below the zone.
   const space = makeSpace();
   const location = space.encode(space.newPoint([[45, 2]]), 4);

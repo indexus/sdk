@@ -27,10 +27,10 @@ function appendPair(pairs, known, peer, location) {
 /**
  * One best-effort breadth-first pass over the children peers observe. The
  * caller owns the peer IDs, routing decisions and I/O: `observe` answers the
- * child locations one peer holds (readLocalChildren), never a complete list.
+ * child locations one peer holds (readChildren), never a complete list.
  * The returned state can be serialized after any batch.
  */
-export async function walkLocalChildren(
+export async function walkChildren(
   { collection, pending, visited = [] },
   { maxRequests, concurrency = 1, signal, observe, peersForChild = (peer) => [peer] },
 ) {
@@ -120,11 +120,11 @@ const UNKNOWN = Object.freeze({ fingerprint: null, guard: null });
 // Only a token returned by this module can carry a trusted in-process baseline.
 const baselines = new WeakMap();
 
-function cutTree(locations) {
-  if (!Array.isArray(locations) || !locations.length)
+function cutTree(zones) {
+  if (!Array.isArray(zones) || !zones.length)
     throw new TypeError("Expected a nonempty fixed cut");
   const root = { location: ROOT, children: new Map() };
-  for (const location of locations) {
+  for (const location of zones) {
     checkLocation(location);
     let node = root;
     for (let i = 1; location !== ROOT && i <= location.length; i++) {
@@ -148,7 +148,7 @@ function cutTree(locations) {
  * changed. Values returned by `load` are staged: the caller publishes them
  * only after this promise resolves, and only when `accepted`.
  * @param {string} collection
- * @param {string[]} locations the cut
+ * @param {string[]} zones the cut
  * @param {{
  *   peer: import("../wire/peers.js").Peer,
  *   baseline?: object | null,
@@ -164,7 +164,7 @@ function cutTree(locations) {
 async function refreshCut(
   observed,
   collection,
-  locations,
+  zones,
   {
     peer,
     baseline = null,
@@ -188,8 +188,8 @@ async function refreshCut(
   if (load !== undefined && typeof load !== "function")
     throw new TypeError("Expected a load function");
   if (typeof view !== "string" || !view) throw new TypeError("Expected a nonempty view");
-  const root = cutTree(locations);
-  const cut = Array.from(locations).sort();
+  const root = cutTree(zones);
+  const cut = Array.from(zones).sort();
   const cutSet = new Set(cut);
   let targets = cutSet;
   if (reload !== undefined) {
@@ -225,7 +225,7 @@ async function refreshCut(
   const probe = async (node) => {
     charge();
     return (
-      (await observed.readLocalFingerprint(collection, node.location, { peer, signal })) ?? UNKNOWN
+      (await observed.readFingerprint(collection, node.location, { peer, signal })) ?? UNKNOWN
     );
   };
   // Each worker issues one call. mapBounded stops dispatch and drains on failure.
@@ -378,12 +378,12 @@ export class Observed {
    * @param {{ peer: import("../wire/peers.js").Peer, signal?: AbortSignal }} options
    * @returns {Promise<string[]>}
    */
-  readLocalChildren(collection, zone, { peer, signal } = {}) {
+  readChildren(collection, zone, { peer, signal } = {}) {
     return this.link.call(
       peer,
-      "readLocalChildren",
+      "readChildren",
       () =>
-        this.link.api.readLocalChildren(
+        this.link.api.readChildren(
           this.link.protocol,
           peer,
           collection,
@@ -400,12 +400,12 @@ export class Observed {
    * holds, or null when it has no observation.
    * @param {{ peer: import("../wire/peers.js").Peer, signal?: AbortSignal }} options
    */
-  readLocalFingerprint(collection, zone, { peer, signal } = {}) {
+  readFingerprint(collection, zone, { peer, signal } = {}) {
     return this.link.call(
       peer,
-      "readLocalFingerprint",
+      "readFingerprint",
       () =>
-        this.link.api.readLocalFingerprint(
+        this.link.api.readFingerprint(
           this.link.protocol,
           peer,
           collection,
@@ -419,7 +419,7 @@ export class Observed {
 
   /**
    * Every record the given peers reveal: their children from the root down
-   * (walkLocalChildren), then the records stored at each location found,
+   * (walkChildren), then the records stored at each location found,
    * asked of the peer that revealed it first, then of the others on a 409.
    * A completed pass covers the addresses those peers revealed during the
    * pass, including records on interior zones; it is never proof of coverage.
@@ -457,7 +457,7 @@ export class Observed {
       requests++;
     };
     const roots = Array.from(peers, (_, i) => ({ peer: String(i), location: ROOT }));
-    const pass = await walkLocalChildren(
+    const pass = await walkChildren(
       { collection, pending: roots },
       {
         maxRequests,
@@ -465,7 +465,7 @@ export class Observed {
         signal,
         observe: (index, name, location) => {
           charge();
-          return this.readLocalChildren(name, location, { peer: peers[index], signal });
+          return this.readChildren(name, location, { peer: peers[index], signal });
         },
       },
     );
@@ -516,7 +516,7 @@ export class Observed {
   }
 
   /** See refreshCut. */
-  refreshObservedCut(collection, locations, options) {
-    return refreshCut(this, collection, locations, options);
+  refreshObservedCut(collection, zones, options) {
+    return refreshCut(this, collection, zones, options);
   }
 }

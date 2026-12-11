@@ -15,7 +15,7 @@ function fixture() {
   let version = 0,
     inFlight = 0,
     peak = 0;
-  api.link.api.readLocalFingerprint = async (_, __, c, location) => {
+  api.link.api.readFingerprint = async (_, __, c, location) => {
     calls.push(location);
     peak = Math.max(peak, ++inFlight);
     await new Promise((resolve) => setImmediate(resolve));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readLocalFingerprint } from "./fingerprint.js";
+import { readFingerprint } from "./fingerprint.js";
 import { withNode, reply } from "./node.testkit.mjs";
 
 const collection = "Demo000000000000";
@@ -16,7 +16,7 @@ function body(fill, sum = 0, count = 0n) {
 
 test("GET /fingerprint: tokens and sum in hex, the count as a decimal string", async () => {
   await withNode(reply(200, header, body(0xab, 7, 3n)), async (peer, requests) => {
-    const answer = await readLocalFingerprint("http", peer, collection, "a");
+    const answer = await readFingerprint("http", peer, collection, "a");
     assert.deepEqual(Object.fromEntries(requests[0].url.searchParams), { collection, zone: "a" });
     assert.equal(requests[0].url.pathname, "/fingerprint");
     assert.equal(answer.fingerprint, "ab".repeat(32));
@@ -36,7 +36,7 @@ test("204 is no observation; zero tokens, a short body or another algorithm is r
   await withNode(
     (req, res) => answers.shift()(req, res),
     async (peer) => {
-      const probe = () => readLocalFingerprint("http", peer, collection, "@");
+      const probe = () => readFingerprint("http", peer, collection, "@");
       assert.equal(await probe(), null);
       await assert.rejects(probe(), /zero tokens/);
       await assert.rejects(probe(), /32 bytes/);

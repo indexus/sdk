@@ -23,11 +23,11 @@ export class Records {
     // A routed session reads a zone's records in one call; a local session
     // reads the records stored at the zone from its owner, and the zone's
     // children, which the inventory descends into.
-    this.inventory = new Inventory(async (collection, zone, { signal, maxItems }) => {
+    this.inventory = new Inventory(async (collection, zone, { signal, maxRecords }) => {
       const local = reads.mode === "local";
       const point = zone.length === WIDTH;
       const mode = local || point ? "local" : "routed";
-      const records = await this.read(collection, zone, { mode, limit: maxItems, signal });
+      const records = await this.read(collection, zone, { mode, limit: maxRecords, signal });
       const rows = Object.create(null);
       for (const record of records) {
         if (!record.location || record.location.includes(":") || !record.id)

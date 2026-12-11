@@ -21,7 +21,7 @@ describe("search batch buffer aliasing", () => {
     assert.equal(closed.length, 1);
   });
 
-  it("clearing in place + live send keeps Next page items", () => {
+  it("clearing in place + live send keeps Next page records", () => {
     const explorer = { __batch: [] };
     const send = (results) => {
       const batch = explorer.__batch;

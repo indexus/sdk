@@ -253,15 +253,15 @@ and at most one pass over its tokens per input code point.
 
 ### Resume a best-effort walk across explicit peers
 
-`walkLocalChildren` observes the caller's pending peer/address pairs in
+`walkChildren` observes the caller's pending peer/address pairs in
 breadth-first order. A transport call is supplied by the application.
 For example, with a `Network` and a local map of peer IDs:
 
 ```js
 const initial = { collection, pending: [{peer: "P", location: "@"}, {peer: "Q", location: "@"}] };
-const result = await walkLocalChildren(initial, {
+const result = await walkChildren(initial, {
   maxRequests: 4,
-  observe: (id, c, l) => network.readLocalChildren(c, l, { peer: peers.get(id) }),
+  observe: (id, c, l) => network.readChildren(c, l, { peer: peers.get(id) }),
 });
 const checkpoint = JSON.stringify(result.state);
 // Pass JSON.parse(checkpoint) to the next invocation.
@@ -348,7 +348,7 @@ as `signal` to cancel and use `limit` to bound each local response.
 The returned `records` can feed filters, projections and aggregates together.
 The returned `requests` counts calls to the two read methods. The records
 are never proof of coverage: local child observations can lag writes or
-transfers. For incremental discovery with a serializable checkpoint use `walkLocalChildren`.
+transfers. For incremental discovery with a serializable checkpoint use `walkChildren`.
 
 For a page of grouped counts, call `groupCounts(rows, selectors, { offset, limit })`.
 Offsets count whole groups in tuple-key order. A page may be short or empty.

@@ -30,7 +30,7 @@ export class ReadStats {
     this.redirects = 0;
     /** Redirect hops actually followed to another peer. */
     this.redirectFollows = 0;
-    /** Zones whose Abelian count changed on a refresh store. */
+    /** Zones whose Sum count changed on a refresh store. */
     this.zonesUpdated = 0;
     /** Sum of |count deltas| on refresh stores. */
     this.deltaAbsSum = 0;

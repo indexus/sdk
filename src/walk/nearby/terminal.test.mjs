@@ -37,7 +37,7 @@ function fixture(projected, leaves) {
   return { local, emitted, lookups };
 }
 
-test("Nearby resolves a binary count=1 proxy before streaming a final item", async () => {
+test("Nearby resolves a binary count=1 proxy before streaming a final record", async () => {
   const proxy = new Record("demo", "a", [1], "a");
   proxy._terminal = false;
   const leaf = new Record("demo", "abcdef", [1], "record-id");
@@ -54,9 +54,9 @@ test("Nearby preserves two terminal IDs at the same full location across pages",
   const zone = new Zone("demo", "a", 2, [2]);
   zone._terminal = false;
   const leaves = ["one", "two"].map((id) => {
-    const item = new Record("demo", "abcdef", [1], id);
-    item._terminal = true;
-    return item;
+    const record = new Record("demo", "abcdef", [1], id);
+    record._terminal = true;
+    return record;
   });
   const f = fixture(zone, leaves);
   await f.local.search();
@@ -68,21 +68,21 @@ test("Nearby preserves two terminal IDs at the same full location across pages",
   assert.ok(f.emitted.every((r) => r._hash === "abcdef" && r._terminal));
 });
 
-test("ready pages select only the requested items and preserve ties with changing page sizes",async()=>{
+test("ready pages select only the requested records and preserve ties with changing page sizes",async()=>{
   const zone=new Zone("demo","a",96,[96]);
   const leaves=Array.from({length:96},(_,i)=>{
-    const item=new Record("demo","abcdef",[1],String(i));
-    item._terminal=true;
-    return item;
+    const record=new Record("demo","abcdef",[1],String(i));
+    record._terminal=true;
+    return record;
   });
   const f=fixture(zone,leaves);
   let selected=0, distanceCalls=0;
   f.local.monitoring.send=event=>{
     if(event.state()==="selected" && event.element() instanceof Record) selected++;
   };
-  for(const item of leaves){
-    const original=item.distance.bind(item);
-    item.distance=()=>{distanceCalls++;return original();};
+  for(const record of leaves){
+    const original=record.distance.bind(record);
+    record.distance=()=>{distanceCalls++;return original();};
   }
   for(const step of [1,2,4,1,16,32,7,32,32,1]) {
     const before=f.emitted.length;

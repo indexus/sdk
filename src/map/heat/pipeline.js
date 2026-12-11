@@ -56,7 +56,7 @@ function positionFromCellPosition(cellPosition) {
 function emptyStats(summary) {
   return {
     loading: false,
-    visibleItemCount: 0,
+    visibleRecordCount: 0,
     threshold: COLLECTION_DEFAULTS.pointOverlayMaxPoints,
     renderedZoneCount: 0,
     renderedPointCount: 0,
@@ -311,7 +311,7 @@ export function createHeatmapPipeline({
     const sums = Array.isArray(payload.viewportMetricSums) ? payload.viewportMetricSums : [];
     const stats = {
       loading: payload.pointsPending === true,
-      visibleItemCount: payload.visibleItemCount ?? 0,
+      visibleRecordCount: payload.visibleRecordCount ?? 0,
       threshold: payload.pointThreshold ?? COLLECTION_DEFAULTS.pointOverlayMaxPoints,
       renderedZoneCount: payload.instanceCount ?? 0,
       renderedPointCount: payload.pointCount ?? 0,
@@ -388,9 +388,9 @@ export function createHeatmapPipeline({
         const pending = searches.get(payload?.requestId);
         if (!pending) return;
         searches.delete(payload.requestId);
-        const items = payload.items ?? [];
-        if (payload.error && items.length === 0) return pending.reject(new Error(payload.error));
-        pending.resolve({ items, peers: payload.peers ?? 0, error: payload.error || null });
+        const records = payload.records ?? [];
+        if (payload.error && records.length === 0) return pending.reject(new Error(payload.error));
+        pending.resolve({ records, peers: payload.peers ?? 0, error: payload.error || null });
         return;
       }
       case "NETWORK_PEERS": {

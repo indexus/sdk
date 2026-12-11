@@ -10,8 +10,8 @@ walk is tested against them.
 
 1. Blocks are served and read as IXB2 by default (`core/docs/protocol/wire-block.md`).
 2. One alphabet (routing) for geometry and routing.
-3. Child virtualisation is kept in a **generic** form: an item's key is its
-   full address in the tree, so items can always be grouped by prefix at any
+3. Child virtualisation is kept in a **generic** form: a record's key is its
+   full address in the tree, so records can always be grouped by prefix at any
    depth below their zone.
 4. Subdivision motion is decided **per zone** (all cells of a zone that
    subdivides move together), to be checked in the browser.
@@ -109,7 +109,7 @@ packEntriesF32({blocks, tables, plan, heat, position, transition})
 ```
 
 `ZoneSummary`: count, metric sums, and per first-character child
-`{count, metricSums, row range, itemCount}` — the old `consolidate`, without a
+`{count, metricSums, row range, recordCount}` — the old `consolidate`, without a
 per-row object.
 
 The walk reproduces the former CPU pipeline's `Cube.retrieve` (frozen in `walk/testdata/v1-reference.json`) on its **binary**

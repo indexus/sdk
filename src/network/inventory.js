@@ -28,12 +28,12 @@ export class Inventory {
     this.size = 0;
   }
 
-  /** Drop the cached records of every zone at or above location, and let no
+  /** Drop the cached records of every zone at or above `zone`, and let no
    * read already on the wire store what it observed before. */
-  forget(collection, location) {
+  forget(collection, zone) {
     this.epoch++;
     this.inflight.clear();
-    for (let prefix = location; prefix; prefix = parent(prefix)) {
+    for (let prefix = zone; prefix; prefix = parent(prefix)) {
       const key = zoneKey(collection, prefix),
         entry = this.cache.get(key);
       if (!entry) continue;
@@ -42,8 +42,8 @@ export class Inventory {
     }
   }
 
-  peek(collection, location) {
-    for (let prefix = location; prefix; prefix = parent(prefix)) {
+  peek(collection, zone) {
+    for (let prefix = zone; prefix; prefix = parent(prefix)) {
       const key = zoneKey(collection, prefix),
         entry = this.cache.get(key);
       if (!entry) continue;
@@ -51,32 +51,32 @@ export class Inventory {
       this.cache.set(key, entry);
       return {
         records:
-          prefix === location
+          prefix === zone
             ? entry.records
-            : entry.records.filter((r) => under(r._hash, location)),
+            : entry.records.filter((r) => under(r._hash, zone)),
         stale: this.now() - entry.at >= this.ttlMs,
       };
     }
     return null;
   }
 
-  async load(collection, location, maxItems = 1000, options = {}) {
+  async load(collection, zone, maxRecords = 1000, options = {}) {
     checkRead(options.signal);
-    if (!location || !(maxItems > 0) || maxItems > 10000)
+    if (!zone || !(maxRecords > 0) || maxRecords > 10000)
       throw new Error("Invalid record read budget");
-    const cached = this.peek(collection, location);
+    const cached = this.peek(collection, zone);
     if (cached && !cached.stale) {
-      if (cached.records.length > maxItems) throw new Error("Record budget exceeded");
+      if (cached.records.length > maxRecords) throw new Error("Record budget exceeded");
       return cached.records;
     }
-    const key = zoneKey(collection, location),
-      requestKey = `${key}|${maxItems}`;
+    const key = zoneKey(collection, zone),
+      requestKey = `${key}|${maxRecords}`;
     const existing = this.inflight.get(requestKey);
     if (existing && !existing.controller.signal.aborted) return existing.join(options.signal);
     const epoch = this.epoch;
     const task = new SharedRead(
       (signal) =>
-        this.read(collection, location, maxItems, signal).then((records) => {
+        this.read(collection, zone, maxRecords, signal).then((records) => {
           checkRead(signal);
           if (epoch !== this.epoch) return records;
           this.size -= this.cache.get(key)?.records.length || 0;
@@ -105,8 +105,8 @@ export class Inventory {
     return task.join(options.signal);
   }
 
-  async read(collection, location, maxItems, signal) {
-    const pending = [location],
+  async read(collection, zone, maxRecords, signal) {
+    const pending = [zone],
       visited = new Set(),
       records = new Map();
     let expectedCount = 0;
@@ -116,14 +116,14 @@ export class Inventory {
       if (visited.has(prefix)) continue;
       visited.add(prefix);
       if (visited.size > 128) throw new Error("Record query budget exceeded");
-      const rows = await this.readZone(collection, prefix, { signal, maxItems });
+      const rows = await this.readZone(collection, prefix, { signal, maxRecords });
       checkRead(signal);
       let mass = 0;
       for (const [key, value] of Object.entries(rows)) {
         if (!Number.isSafeInteger(value?.count) || value.count < 0)
           throw new Error("Invalid record mass");
         mass += value.count;
-        if (mass > maxItems) throw new Error("Record budget exceeded");
+        if (mass > maxRecords) throw new Error("Record budget exceeded");
         if (value.count === 0) continue;
         const colon = key.indexOf(":");
         if (colon > 0 && colon < key.length - 1 && value.count === 1) {
@@ -136,17 +136,17 @@ export class Inventory {
             record._terminal = true;
             records.set(identity, record);
           }
-          if (records.size > maxItems) throw new Error("Record budget exceeded");
+          if (records.size > maxRecords) throw new Error("Record budget exceeded");
         } else {
           // Count=1 is still a zone unless an explicit record ID proves otherwise.
           if (colon >= 0 || !under(key, prefix) || key === prefix || key === "@") {
             throw new Error("Unresolved record branch");
           }
           pending.push(key);
-          if (pending.length > maxItems) throw new Error("Record query budget exceeded");
+          if (pending.length > maxRecords) throw new Error("Record query budget exceeded");
         }
       }
-      if (prefix === location) expectedCount = mass;
+      if (prefix === zone) expectedCount = mass;
     }
     if (records.size !== expectedCount) throw new Error("Incomplete terminal record inventory");
     return [...records.values()].sort((a, b) => {

@@ -116,7 +116,7 @@ export function createZoneIndex(space, options = {}) {
  * @typedef {{
  *   location: string, depth: number, count: number, metricCount: number,
  *   metricSums: Float64Array, own: { count: number, metricSums: Float64Array },
- *   children: { count: Float64Array, rows: Uint32Array, items: Uint32Array,
+ *   children: { count: Float64Array, rows: Uint32Array, records: Uint32Array,
  *     metricSums: Float64Array },
  *   blocks: Array<{ handle: number, n: number, suffixChars: number,
  *     metricCount: number, ranges: Uint32Array }>,
@@ -124,7 +124,7 @@ export function createZoneIndex(space, options = {}) {
  * `own` holds the records placed exactly at the zone (a block of self keys,
  * suffixChars 0): they count in the zone's total, under no child.
  * `children` is indexed by the routing digit of the first suffix character;
- * `metricSums` there is digit-major (m per digit). `items` counts rows more
+ * `metricSums` there is digit-major (m per digit). `records` counts rows more
  * than one character below the zone. `ranges[2r]..ranges[2r+1]` are the rows
  * of digit r in that block (empty when equal).
  */
@@ -139,7 +139,7 @@ function summarize(location, handles, rowsBlocks) {
   }
   const count = new Float64Array(CHARS);
   const rows = new Uint32Array(CHARS);
-  const items = new Uint32Array(CHARS);
+  const records = new Uint32Array(CHARS);
   const charMetrics = new Float64Array(CHARS * m);
   const own = { count: 0, metricSums: new Float64Array(m) };
   const blocks = [];
@@ -162,7 +162,7 @@ function summarize(location, handles, rowsBlocks) {
       ranges[2 * r + 1] = row + 1;
       count[r] += block.count[row];
       rows[r]++;
-      if (deep) items[r]++;
+      if (deep) records[r]++;
       for (let j = 0; j < metricCount; j++) charMetrics[r * m + j] += metrics[j * n + row];
     }
     blocks.push({ handle: handles[i], n, suffixChars: block.suffixChars, metricCount, ranges });
@@ -180,7 +180,7 @@ function summarize(location, handles, rowsBlocks) {
     metricCount: m,
     metricSums,
     own,
-    children: { count, rows, items, metricSums: charMetrics },
+    children: { count, rows, records, metricSums: charMetrics },
     blocks,
   };
 }
@@ -205,7 +205,7 @@ function summarizeTyped(space, kinds, location, handles, rowsBlocks) {
   const ordered = hasOrdered(K);
   const count = new Float64Array(CHARS);
   const rows = new Uint32Array(CHARS);
-  const items = new Uint32Array(CHARS);
+  const records = new Uint32Array(CHARS);
   const charMetrics = new Float64Array(CHARS * m);
   const own = { count: 0, metricSums: new Float64Array(m), rows: 0 };
   resetColumns(own.metricSums, 0, K);
@@ -232,7 +232,7 @@ function summarizeTyped(space, kinds, location, handles, rowsBlocks) {
       ranges[2 * r + 1] = row + 1;
       count[r] += block.count[row];
       rows[r]++;
-      if (deep) items[r]++;
+      if (deep) records[r]++;
       perDigit[r].push({ block, row, key: ordered ? geometricKey(space, depth, suffixAt(block, row)) : null });
     }
     blocks.push({ handle: handles[i], n, suffixChars: block.suffixChars, metricCount, ranges });
@@ -260,7 +260,7 @@ function summarizeTyped(space, kinds, location, handles, rowsBlocks) {
     metricSums,
     kinds: K,
     own: { count: own.count, metricSums: own.metricSums },
-    children: { count, rows, items, metricSums: charMetrics },
+    children: { count, rows, records, metricSums: charMetrics },
     blocks,
   };
 }

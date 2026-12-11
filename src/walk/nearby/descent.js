@@ -33,7 +33,7 @@ export function prepare() {
 
   let selected = 0;
   let count = 0;
-  let items = 0;
+  let records = 0;
 
   let budget = this.options.cap * this.limit;
   if (this.level > 0 && layer.final && layer.indexed.onlyTerminal && this.level + 1 === this.sets.length) {
@@ -52,7 +52,7 @@ export function prepare() {
     }
 
     if (element instanceof Record && element._terminal !== false) {
-      items++;
+      records++;
     }
 
     layer.selected.add(element);
@@ -78,7 +78,7 @@ export function prepare() {
   this.previous().loaded.count = layer.indexed.count + layer.selected.count + layer.loaded.count;
 
   const predicted = layer.loaded.count + layer.selected.count - layer.waiting;
-  layer.final = layer.final && items === selected && this.level + 1 === this.sets.length;
+  layer.final = layer.final && records === selected && this.level + 1 === this.sets.length;
 
   return predicted >= this.limit || layer.radius === this.first().radius;
 }
@@ -103,7 +103,7 @@ export async function query() {
  */
 async function queryLayer(selectedList) {
   /** @type {Array<import("../../tree/record.js").Record>} */
-  const items = [];
+  const records = [];
   /** @type {Map<string, Array<import("../../tree/zone.js").Zone>>} */
   const parentsByColl = new Map();
 
@@ -114,7 +114,7 @@ async function queryLayer(selectedList) {
         element.count() > 0 &&
         element.count() <= 1000)
     ) {
-      items.push(element);
+      records.push(element);
       continue;
     }
     const collection = element.collection();
@@ -124,15 +124,15 @@ async function queryLayer(selectedList) {
     parentsByColl.get(collection).push(element);
   }
 
-  await mapBounded(this.network.concurrency || 4, items, async (item) => {
+  await mapBounded(this.network.concurrency || 4, records, async (record) => {
     try {
-      await this.expand(item, (set) => {
+      await this.expand(record, (set) => {
         this.next().indexed.add(set);
       });
-      this.monitoring.send(new Monitoring(this.level, State.Loaded, item));
+      this.monitoring.send(new Monitoring(this.level, State.Loaded, record));
     } catch (error) {
       checkRead(this.options?.signal);
-      console.error(`Failed to expand ${item.collection()}:`, error);
+      console.error(`Failed to expand ${record.collection()}:`, error);
     }
   });
 

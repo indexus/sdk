@@ -53,14 +53,14 @@ export class BlockBatch {
 
   /**
    * @param {string} collection
-   * @param {string[]} locations
+   * @param {string[]} zones
    * @param {boolean} [fresh] one fresh reader makes the whole union fresh:
    *   it is read once, and a fresher answer is never wrong for the readers
    *   that did not ask for it.
    * @param {AbortSignal} [signal]
    * @returns {Promise<Outcome>}
    */
-  submit(collection, locations, fresh = false, signal) {
+  submit(collection, zones, fresh = false, signal) {
     try {
       checkRead(signal);
     } catch (error) {
@@ -73,12 +73,12 @@ export class BlockBatch {
         this._pending.set(collection, slot);
       }
       if (fresh) slot.fresh = true;
-      for (const location of locations) slot.union.add(location);
+      for (const zone of zones) slot.union.add(zone);
 
       const waiter = {
         // What `request` returned for the chunks of this waiter's zones.
         chunks: [],
-        remaining: new Set(locations),
+        remaining: new Set(zones),
         settled: false,
         resolve,
         reject,

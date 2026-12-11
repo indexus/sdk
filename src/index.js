@@ -19,14 +19,14 @@ export { Space } from "./tree/space.js";
 export { Spherical } from "./tree/spherical.js";
 export { Linear } from "./tree/linear.js";
 export {
-  abelianCount,
-  abelianMetrics,
-  abelianEqual,
-  abelianCountEqual,
-  abelianSum,
-  abelianSubtract,
-  abelianTotal,
-} from "./tree/abelian.js";
+  sumCount,
+  sumMetrics,
+  sumEqual,
+  sumCountEqual,
+  sumAdd,
+  sumSubtract,
+  sumOf,
+} from "./tree/sum.js";
 export {
   decodeDescription,
   descriptionName,
@@ -50,7 +50,7 @@ export { ownerFromHeaders } from "./api/transport.js";
 // network: a session with the mesh
 export { Network } from "./network/index.js";
 export { GatewaySession } from "./network/gateway.js";
-export { walkLocalChildren } from "./network/observed.js";
+export { walkChildren } from "./network/observed.js";
 export { setDebug, setDebugSink, debugEnabled, debugLog } from "./network/debug.js";
 
 // asset: verified content assets

@@ -52,7 +52,7 @@ export function encodeFixed(bytes, length), decodeFixed(text);
 export class Space;                // coordinates <-> location, bounds, xyz
 export class Spherical, Linear;    // dimensions
 export /* masks, offsets */;
-export /* abelian* */;             // count + metric sums algebra
+export sumCount, sumMetrics, sumEqual, sumCountEqual, sumAdd, sumSubtract, sumOf; // wire.Sum algebra
 export class Record, Zone, Collection;
 ```
 
@@ -116,7 +116,7 @@ readBlocks(protocol, peer, collection, zones, { mode, width, columns, routingKey
   /* → {buffer, blocks, redirects, unresolved, columns, ingress, bytes, wireBytes, rows} */
 readRecords(protocol, peer, collection, zone, { mode, limit, gateway, signal }) /* → records */
 writeRecords(protocol, peer, collection, records, options) /* → {applied, owner} */
-readLocalChildren(...) /* → string[] */, readLocalFingerprint(...) /* → fingerprint | null */
+readChildren(...) /* → string[] */, readFingerprint(...) /* → fingerprint | null */
 ```
 
 `mode` is the node's: `local`, `routed` (the default, never sent) or
@@ -150,7 +150,7 @@ state:
 | `reads.js` | `Reads`: `readBlocks` and its view `readZones`, by mode |
 | `records.js`, `inventory.js` | `Records`: `readRecords`, and the cached inventory of a zone (`cache: true`, `cachedRecords`) |
 | `writes.js` | `Writes`: `writeRecords` grouped by owner, the rest retried after a partial write |
-| `observed.js` | `Observed`: reads addressed to one peer, `readObservedCollection`, `refreshObservedCut`, `walkLocalChildren` |
+| `observed.js` | `Observed`: reads addressed to one peer, `readObservedCollection`, `refreshObservedCut`, `walkChildren` |
 | `stats.js` | `ReadStats`: the counters of `stats()` |
 | `gateway.js` | `GatewaySession`: a local session through an application gateway |
 
@@ -164,6 +164,8 @@ network.readZones(collection, zones, options)
 network.readRecords(collection, zone, { mode, limit, cache, signal })
 network.cachedRecords(collection, zone)
 network.writeRecords(collection, records) /* → {applied} */
+network.discoverPeers() /* POST /peers to the bootstrap hosts, then GET /peers?near → peers added */
+network.readChildren(collection, zone, { peer }), network.readFingerprint(collection, zone, { peer })
 ```
 
 A session reads `routed` (through its ingress) or `local` (following the

@@ -18,7 +18,7 @@ test("ingest summarises a zone per first character, in one pass", () => {
     ],
     2,
   );
-  const items = makeBlock(
+  const records = makeBlock(
     "7a",
     [
       { suffix: "Bxy", count: 1, metrics: [5] },
@@ -28,12 +28,12 @@ test("ingest summarises a zone per first character, in one pass", () => {
     1,
   );
   const foreign = makeBlock(ROOT, [{ suffix: "9", count: 9, metrics: [] }], 0);
-  const summary = index.ingest("7a", [10, 11, 12], [sets, items, foreign]);
+  const summary = index.ingest("7a", [10, 11, 12], [sets, records, foreign]);
   assert.equal(summary.count, 9);
   assert.equal(summary.metricCount, 2);
   assert.deepEqual([...summary.metricSums], [22, 6]);
   assert.equal(summary.blocks.length, 2, "a block of another parent is skipped");
-  const { count, rows, items: deep, metricSums } = summary.children;
+  const { count, rows, records: deep, metricSums } = summary.children;
   assert.deepEqual([count[digit("B")], rows[digit("B")], deep[digit("B")]], [6, 3, 2]);
   assert.deepEqual([metricSums[digit("B") * 2], metricSums[digit("B") * 2 + 1]], [13, 2]);
   assert.deepEqual([count[digit("C")], count[digit("0")]], [1, 2]);

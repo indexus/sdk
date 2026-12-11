@@ -61,13 +61,13 @@ const TOLERANCE = {
 const space = makeSpace();
 const tables = spaceTables(space);
 
-/** Zones answering with items below `itemThreshold` points: coarse cells split from rows. */
-function itemZones(points, itemThreshold) {
+/** Zones answering with records below `recordThreshold` points: coarse cells split from rows. */
+function recordZones(points, recordThreshold) {
   const zones = new Map();
   const queue = [ROOT];
   while (queue.length) {
     const zone = queue.shift();
-    const blocks = serve(points, zone, { itemThreshold });
+    const blocks = serve(points, zone, { recordThreshold });
     zones.set(zone, blocks);
     if (!blocks.length || blocks[0].suffixChars !== 1) {
       continue;
@@ -89,7 +89,7 @@ function itemZones(points, itemThreshold) {
 function fixture({ seed, count, virtual }) {
   const points = randomPoints(space, { seed, count });
   const index = createZoneIndex(space);
-  const store = ingestAll(index, virtual ? itemZones(points, 40) : drill(points, { maxDepth: 3 }));
+  const store = ingestAll(index, virtual ? recordZones(points, 40) : drill(points, { maxDepth: 3 }));
   const walk = (zoom) =>
     walkViewport(index, {
       zoom,
@@ -361,7 +361,7 @@ function median(values) {
   return sorted[Math.floor(sorted.length / 2)];
 }
 
-// A plan of the two shapes that read many rows, over item blocks of 4096
+// A plan of the two shapes that read many rows, over record blocks of 4096
 // rows three characters deep: per first character, either one plain cell
 // (all its rows) or one virtual entry of 16 bins.
 function timingPlan(random, totalRows) {
@@ -492,7 +492,7 @@ async function main() {
 
   const cases = [
     ...(await checkFixture(device, kernel, "zones", { seed: 7, count: 600, virtual: false })),
-    ...(await checkFixture(device, kernel, "items", { seed: 21, count: 500, virtual: true })),
+    ...(await checkFixture(device, kernel, "records", { seed: 21, count: 500, virtual: true })),
   ];
   for (const bits of [8, 12, 14, 18]) {
     cases.push(await checkDeepBins(device, kernel, random, bits));

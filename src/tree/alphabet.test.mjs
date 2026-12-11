@@ -32,13 +32,13 @@ describe("isDirectChild", () => {
     assert.equal(isDirectChild("7", "7xy"), false);
   });
 
-  it("rejects the `location:reference` rows an item carries", () => {
-    assert.equal(isDirectChild("n", "nLKc:item"), false);
-    assert.equal(isDirectChild("nLKc", "nLKc:item"), false);
+  it("rejects the `location:reference` rows a record carries", () => {
+    assert.equal(isDirectChild("n", "nLKc:record"), false);
+    assert.equal(isDirectChild("nLKc", "nLKc:record"), false);
   });
 
   // P4: the key space belongs to locations. Reserving a character as a marker
-  // hides every zone named after it — on the Go side that lost every item
+  // hides every zone named after it — on the Go side that lost every record
   // stored under `_`, present in the collection and counted by nobody.
   it("treats every character of the alphabet as an ordinary location", () => {
     for (const character of ROUTING_ALPHABET) {

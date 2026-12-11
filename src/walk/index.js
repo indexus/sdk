@@ -110,8 +110,8 @@ export function walkViewport(index, options) {
   }
   const emission = { virtual, virtualize, nudge: nudgeAnchors };
   for (const [slot, depth, cells] of picked) {
-    const itemCells = () => descend(index, depth, bounds, policy, true, null);
-    emitSlot(builder, cells, slot, emission, shown, itemCells);
+    const recordCells = () => descend(index, depth, bounds, policy, true, null);
+    emitSlot(builder, cells, slot, emission, shown, recordCells);
   }
   const statsDepth = Math.floor(statsZoom + resolution);
   const stats = viewportStats(
@@ -184,7 +184,7 @@ function pushChildren(space, stack, zone, base, j, p, bypass) {
   }
 }
 
-function descend(index, resolution, bounds, policy, items, missing) {
+function descend(index, resolution, bounds, policy, records, missing) {
   const space = index.space;
   const out = [];
   const root = index.get(ROOT);
@@ -192,7 +192,7 @@ function descend(index, resolution, bounds, policy, items, missing) {
     missing?.add(ROOT);
     return out;
   }
-  const need = items ? 1 : (policy.children ?? 1);
+  const need = records ? 1 : (policy.children ?? 1);
   const rootXyz = space.xyz(ROOT);
   const stack = [node(root, 0, 0, -1, rootXyz, rootXyz, false)];
   while (stack.length > 0) {
@@ -206,7 +206,7 @@ function descend(index, resolution, bounds, policy, items, missing) {
       bypass = contained;
     }
     const res = current.xyz.resolution;
-    if (res === resolution || (!items && res > resolution)) {
+    if (res === resolution || (!records && res > resolution)) {
       out.push(current);
       continue;
     }
@@ -237,9 +237,9 @@ function descend(index, resolution, bounds, policy, items, missing) {
       if (child) location = null;
     }
     const covered = policy.isCovered({ xyz: current.xyz, bounds: cellBounds, count });
-    if (!items && location !== null && !(covered && count <= policy.limit)) missing.add(location);
+    if (!records && location !== null && !(covered && count <= policy.limit)) missing.add(location);
     if (
-      items ? covered && childCount < 1 : covered && (count <= policy.limit || childCount < need)
+      records ? covered && childCount < 1 : covered && (count <= policy.limit || childCount < need)
     ) {
       out.push(current);
       continue;
@@ -409,16 +409,16 @@ function emitCell(builder, n, slot, flags, anchored) {
   }
 }
 
-function emitSlot(builder, cells, slot, options, shown, itemCells) {
+function emitSlot(builder, cells, slot, options, shown, recordCells) {
   const anchored = (n) => {
     const up = parentNode(builder.index, n);
     return up !== null && shown(n.xyz.resolution - 1)?.has(cellId(builder.index.space, up));
   };
   if (options.virtual) {
     if (emitVirtualSlot(builder, cells, slot, options.nudge, anchored)) return;
-    // v1 retries from the item-purpose descent when nothing of the visual tier
+    // v1 retries from the record-purpose descent when nothing of the visual tier
     // could be split, and only when virtualisation was asked for.
-    if (options.virtualize && emitVirtualSlot(builder, itemCells(), slot, options.nudge, anchored))
+    if (options.virtualize && emitVirtualSlot(builder, recordCells(), slot, options.nudge, anchored))
       return;
   }
   for (const n of cells) emitCell(builder, n, slot, 0, anchored(n));
@@ -447,7 +447,7 @@ function emitVirtualSlot(builder, cells, slot, nudge, anchored) {
 
 /**
  * Splits a cell coarser than its slot down to the slot, as v1 splits it from
- * its items: through every loaded zone below it, whatever the stop rules.
+ * its records: through every loaded zone below it, whatever the stop rules.
  * Where no zone is loaded, the rows of a character are binned by the kernel
  * if they are deep enough and sit in one block; otherwise that part is drawn
  * as it is (v1 dropped it).
@@ -610,7 +610,7 @@ export function blockSums(space, blocks, view, kinds = null) {
   return { totalCount, metricSums: sums };
 }
 
-/** summarizeViewport of v1: mass of the item-purpose cells, weighted by their visible fraction. */
+/** summarizeViewport of v1: mass of the record-purpose cells, weighted by their visible fraction. */
 function viewportStats(index, cells, strictBounds) {
   const space = index.space;
   const view = rectOf(strictBounds);

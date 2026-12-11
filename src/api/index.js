@@ -2,8 +2,8 @@
 import { ping, neighbors } from "./peers.js";
 import { readBlocks } from "./blocks.js";
 import { readRecords, writeRecords } from "./records.js";
-import { readLocalChildren } from "./children.js";
-import { readLocalFingerprint } from "./fingerprint.js";
+import { readChildren } from "./children.js";
+import { readFingerprint } from "./fingerprint.js";
 import { readContent } from "./content.js";
 import { readCollection } from "./collection.js";
 
@@ -14,8 +14,8 @@ Object.assign(API.prototype, {
   readBlocks,
   readRecords,
   writeRecords,
-  readLocalChildren,
-  readLocalFingerprint,
+  readChildren,
+  readFingerprint,
   readContent,
   readCollection,
 });

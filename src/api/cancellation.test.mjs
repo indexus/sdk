@@ -17,8 +17,8 @@ const requests = [
     "writeRecords",
     (peer, options) => api.writeRecords("http", peer, "collection", [{ location: "a", id: "id" }], options),
   ],
-  ["readLocalChildren", (peer, options) => api.readLocalChildren("http", peer, "Demo000000000000", "a", options)],
-  ["readLocalFingerprint", (peer, options) => api.readLocalFingerprint("http", peer, "Demo000000000000", "a", options)],
+  ["readChildren", (peer, options) => api.readChildren("http", peer, "Demo000000000000", "a", options)],
+  ["readFingerprint", (peer, options) => api.readFingerprint("http", peer, "Demo000000000000", "a", options)],
 ];
 
 for (const [name, read] of requests)

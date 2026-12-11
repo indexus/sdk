@@ -4,7 +4,7 @@ import { directObserved } from "./stub.testkit.mjs";
 
 test("a failed record read cannot turn into a successful empty selection", async () => {
   const net = directObserved({}), peers = ["old", "owner"];
-  net.link.api.readLocalChildren = async () => [];
+  net.link.api.readChildren = async () => [];
   for (const status of [409, 413, 503]) {
     const error = Object.assign(new Error("read failed"), { response: { status } });
     const tried = [];
@@ -16,7 +16,7 @@ test("a failed record read cannot turn into a successful empty selection", async
 
 test("both discovery and record reads count toward the client budget", async () => {
   const net = directObserved({});
-  net.link.api.readLocalChildren = async (_, peer, name, location) => (location === "@" ? ["a"] : []);
+  net.link.api.readChildren = async (_, peer, name, location) => (location === "@" ? ["a"] : []);
   let reads = 0;
   net.link.api.readRecords = async () => { reads++; return []; };
   for (const budget of [1, 2, 3]) {
@@ -30,7 +30,7 @@ test("both discovery and record reads count toward the client budget", async () 
 
 test("a shared root is read successfully once after an explicit ownership refusal", async () => {
   const net = directObserved({}), peers = ["previous", "current"], tried = [];
-  net.link.api.readLocalChildren = async () => [];
+  net.link.api.readChildren = async () => [];
   const row = { id: "root", location: "@" };
   net.link.api.readRecords = async (_, peer) => {
     tried.push(peer);
@@ -48,7 +48,7 @@ test("concurrent reads preserve serial address order, including interior nodes",
   for (const width of [1, 2, undefined]) {
     const net = directObserved({});
     let active = 0, peak = 0;
-    net.link.api.readLocalChildren = async (_, peer, collection, location) =>
+    net.link.api.readChildren = async (_, peer, collection, location) =>
       (location === "@" ? ["a","b","c","d"] : []);
     net.link.api.readRecords = async (_, peer, collection, location) => {
       peak = Math.max(peak, ++active);
@@ -66,7 +66,7 @@ test("concurrent reads preserve serial address order, including interior nodes",
 
 test("a fatal read drains its sibling and prevents another ownership retry", async () => {
   const net = directObserved({}), reads = [];
-  net.link.api.readLocalChildren = async (_, peer, collection, location) =>
+  net.link.api.readChildren = async (_, peer, collection, location) =>
     (location === "@" ? ["a","b"] : []);
   const unavailable = Object.assign(new Error("unavailable"), {response:{status:503}});
   let drained = false;
@@ -84,7 +84,7 @@ test("a fatal read drains its sibling and prevents another ownership retry", asy
 
 test("canceling during a read suppresses queued calls and the partial result", async () => {
   const net = directObserved({}), abort = new AbortController(), calls = [];
-  net.link.api.readLocalChildren = async (_, peer, collection, location) =>
+  net.link.api.readChildren = async (_, peer, collection, location) =>
     (location === "@" ? ["a","b","c"] : []);
   net.link.api.readRecords = async (_, peer, collection, location) => {
     calls.push(location);

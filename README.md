@@ -17,7 +17,7 @@ The SDK is the client half of the same layers, top to bottom
 
 | Layer | Directory | Role |
 | --- | --- | --- |
-| tree | `src/tree` | Addresses: `Space`, locations, zone keys, abelian sums |
+| tree | `src/tree` | Addresses: `Space`, locations, zone keys, sums (`sum*`) |
 | wire | `src/wire` | The formats: IXB2 blocks, IXRB records, IXN1 peers |
 | api | `src/api` | One function per route of a peer, one `fetch` path |
 | store | `src/store` | Blocks as they arrived, with a byte budget |
@@ -101,7 +101,7 @@ A full native array sort is sufficient when the whole ordered list is needed.
 
 ## Discover children observed by one peer
 
-`await network.readLocalChildren(collection, zone, { peer })` reads
+`await network.readChildren(collection, zone, { peer })` reads
 `GET /children` on the selected peer: the direct child addresses it holds,
 as a list. Use `@` for the root. The list is a hint, never complete: other
 peers can hold more descendants. A failed request propagates to the caller.

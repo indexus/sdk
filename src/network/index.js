@@ -165,14 +165,13 @@ export class Network {
 
   // --- Peers
 
-  /** POST /peers to the bootstrap hosts, then one /peers?near. */
+  /**
+   * POST /peers to the bootstrap hosts, then GET /peers?near: the neighbors
+   * of this session's key, added to the table (whatever `discovery` says).
+   * @returns {Promise<number>} peers the neighbors step added
+   */
   discoverPeers() {
-    return this.peers.discoverPeers();
-  }
-
-  /** GET /peers?near: the neighbors of this session's key, added to the table. */
-  discoverMesh(from = null) {
-    return this.peers.discoverMesh(from);
+    return this.peers.discoverPeers({ neighbors: true });
   }
 
   /** @returns {{ hash: string, ip: string, port: number, host: string, ingress: boolean }[]} */
@@ -231,14 +230,14 @@ export class Network {
     );
   }
 
-  /** GET /children on one peer: see Observed#readLocalChildren. */
-  readLocalChildren(collection, zone, options) {
-    return this.observed.readLocalChildren(collection, zone, options);
+  /** GET /children on one peer: see Observed#readChildren. */
+  readChildren(collection, zone, options) {
+    return this.observed.readChildren(collection, zone, options);
   }
 
-  /** GET /fingerprint on one peer: see Observed#readLocalFingerprint. */
-  readLocalFingerprint(collection, zone, options) {
-    return this.observed.readLocalFingerprint(collection, zone, options);
+  /** GET /fingerprint on one peer: see Observed#readFingerprint. */
+  readFingerprint(collection, zone, options) {
+    return this.observed.readFingerprint(collection, zone, options);
   }
 
   /** A collection as the given peers observe it: see Observed#readObservedCollection. */
@@ -247,26 +246,26 @@ export class Network {
   }
 
   /** A cut compared on one peer: see Observed#refreshObservedCut. */
-  refreshObservedCut(collection, locations, options) {
-    return this.observed.refreshObservedCut(collection, locations, options);
+  refreshObservedCut(collection, zones, options) {
+    return this.observed.refreshObservedCut(collection, zones, options);
   }
 
   /**
-   * GET /content through the peer that holds `location`.
+   * GET /content through the peer that holds `zone`.
    * @param {{ path: string, compression?: string, consume: (response: Response) => Promise<any>, signal?: AbortSignal }} options
    */
-  async readContent(collection, location, options = {}) {
+  async readContent(collection, zone, options = {}) {
     if (typeof options.consume !== "function")
       throw new Error("Content read requires a stream consumer");
     await this.whenReady();
-    const peer = this.peers.zonePeer(collection, location);
+    const peer = this.peers.zonePeer(collection, zone);
     if (!peer) throw new Error("No peer for content read");
     return this.link.call(
       peer,
       "readContent",
       () =>
         this.link.api.readContent(this.link.protocol, peer, collection, this.link.options(options)),
-      { collection, location },
+      { collection, location: zone },
       options.signal,
     );
   }

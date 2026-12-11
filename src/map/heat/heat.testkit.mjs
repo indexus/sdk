@@ -80,7 +80,7 @@ function section(block) {
  * logged as its list of locations. `node.delayMs` slows answers down,
  * `node.v1 = true` makes it an older node.
  */
-export async function startNode(points, { itemThreshold = 8 } = {}) {
+export async function startNode(points, { recordThreshold = 8 } = {}) {
   const node = { points, delayMs: 0, v1: false, requests: [], aborted: 0, columnsAsked: [] };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://node");
@@ -102,7 +102,7 @@ export async function startNode(points, { itemThreshold = 8 } = {}) {
       return;
     }
     const sections = locations.flatMap((location) =>
-      serve(node.points, location, { itemThreshold }).map(section),
+      serve(node.points, location, { recordThreshold }).map(section),
     );
     const f64 = url.searchParams.get("metrics") === "f64";
     const columns = url.searchParams.get("columns")?.split(",").map(Number) ?? null;
@@ -306,11 +306,11 @@ export function readInstances(packed) {
 }
 
 /** What a node serves for the zones it was asked. */
-export function servedZones(node, { itemThreshold = 8 } = {}) {
+export function servedZones(node, { recordThreshold = 8 } = {}) {
   const zones = new Map();
   for (const zone of new Set(node.zonesRead())) {
-    zones.set(zone, serve(node.points, zone, { itemThreshold }));
+    zones.set(zone, serve(node.points, zone, { recordThreshold }));
   }
-  if (!zones.has(ROOT)) zones.set(ROOT, serve(node.points, ROOT, { itemThreshold }));
+  if (!zones.has(ROOT)) zones.set(ROOT, serve(node.points, ROOT, { recordThreshold }));
   return zones;
 }

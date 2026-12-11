@@ -3,7 +3,7 @@
 // carries these defaults under the same names.
 
 export const WALK_DEFAULTS = {
-  // the metric a point of the overlay shows (per item): the app names its column
+  // the metric a point of the overlay shows (per record): the app names its column
   valueMetricIndex: 0,
   pointOverlayMaxPoints: 1000,
   cubeSubdivisionLimit: 5,
