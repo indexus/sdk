@@ -159,21 +159,21 @@ Lower level, `js-indexus-sdk/gpu`: `frameOf(device)`, `createFieldBuffer`,
   weather effects); sampling the mix from a 3D surface and sun exposure in
   the height field are outside the SDK.
 
-### Select and project direct records at known addresses
+### Select and project the records of known addresses
 
-After reading addresses with `readLocalRecords`, an application can select
-IDs and numeric metrics locally. For example:
+After reading addresses with `readRecords(collection, zone, { mode: "local" })`,
+an application can select IDs and numeric metrics locally. For example:
 
 ```js
-const tuples = selectDirectRecords(rows, {
+const tuples = selectRecords(rows, {
   ids: ["building-42", "building-81"],
   where: { metric: 0, in: [2, 5] },
   columns: ["location", "id", 3, { payload: "title" }],
 });
 ```
 
-Each result contains the location, ID, metric 3 and title in that order. Pass
-`payloads: true` to `readLocalRecords` to load the JSON payload.
+Each result contains the location, ID, metric 3 and title in that order. A
+record's JSON payload arrives parsed with it.
 A payload selector reads one literal top-level key (dots are ordinary characters).
 Missing keys, absent payloads and missing metrics project to `null`. JSON values
 retain their original type. A missing metric fails a numeric membership
@@ -261,7 +261,7 @@ For example, with a `Network` and a local map of peer IDs:
 const initial = { collection, pending: [{peer: "P", location: "@"}, {peer: "Q", location: "@"}] };
 const result = await walkLocalChildren(initial, {
   maxRequests: 4,
-  observe: (id, c, l) => network.readLocalChildren(peers.get(id), c, l),
+  observe: (id, c, l) => network.readLocalChildren(c, l, { peer: peers.get(id) }),
 });
 const checkpoint = JSON.stringify(result.state);
 // Pass JSON.parse(checkpoint) to the next invocation.
@@ -275,9 +275,9 @@ failed request. On failure, inspect `result.error`; the failing pair stays at
 the front of the checkpoint. The observations returned in each batch belong
 to that batch. Save them alongside the checkpoint to retain the evidence.
 
-An empty pending queue is the end of this pass. Empty observations can miss
-remote children and positive observations can be stale. The walk always
-returns `complete: false`. To revisit earlier observations after the cluster
+An empty pending queue is the end of this pass, never proof of coverage:
+empty observations can miss remote children and positive observations can
+be stale. To revisit earlier observations after the cluster
 changes, start another pass from the desired seeds with an empty visited list.
 The checkpoint contains addresses and peer IDs; each observation reads the
 peer's current local view.
@@ -333,7 +333,7 @@ fill the remaining places. The client stops reading when it fills the result.
 
 ### Read from the roots of a known peer set
 
-`network.readObservedCollection(peers, collection, { maxRequests: 128, payloads: true })`
+`network.readObservedCollection(collection, { peers, maxRequests: 128 })`
 discovers local children on each supplied peer (`GET /children`), then reads each
 observed address once successfully (`GET /records?mode=local`), including interior
 nodes. Only an ownership refusal (HTTP
@@ -343,12 +343,12 @@ The SDK schedules independent discovery calls and direct reads on the client,
 with up to four active calls per pass by default. Set `concurrency` to tune
 this limit, or to 1 for serial reads. Ownership retries for one location stay
 sequential. Responses are assembled in discovery order. Pass an `AbortSignal`
-as `signal` to cancel and use `limitPerLocation` to bound each direct response.
+as `signal` to cancel and use `limit` to bound each local response.
 
 The returned `records` can feed filters, projections and aggregates together.
-The returned `requests` counts calls to the two read methods. `complete` is
-always false because local child observations can lag writes or transfers.
-For incremental discovery with a serializable checkpoint use `walkLocalChildren`.
+The returned `requests` counts calls to the two read methods. The records
+are never proof of coverage: local child observations can lag writes or
+transfers. For incremental discovery with a serializable checkpoint use `walkLocalChildren`.
 
 For a page of grouped counts, call `groupCounts(rows, selectors, { offset, limit })`.
 Offsets count whole groups in tuple-key order. A page may be short or empty.

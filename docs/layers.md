@@ -5,27 +5,34 @@ that one word means one thing on both sides (glossary:
 [core/docs/glossary.md](https://github.com/indexus/core/blob/main/docs/glossary.md)).
 A layer imports only the layers above it in this list.
 
-| # | Layer | Directory | Question it answers | May import |
-|---|-------|-----------|---------------------|------------|
-| 1 | tree  | `src/tree/`  | Where is it in the binary tree? | — |
-| 2 | wire  | `src/wire/`, `src/api/`, `src/network/` | How do bytes reach us from a peer? | tree |
-| 3 | store | `src/store/` | Which blocks do we hold, within which budget? | tree, wire (types only) |
-| 4 | walk  | `src/walk/`  | In which order do we descend the tree? | tree, wire, store |
-| 5 | gpu   | `src/gpu/`   | How do we compute and draw on the GPU? | tree, wire (types only) |
-| 6 | edges | `src/map/`, `src/react/`, `src/index.js` | Who uses it? | everything above |
+| # | Layer | Directory | Question it answers |
+|---|-------|-----------|---------------------|
+| 1 | tree    | `src/tree/`    | Where is it in the binary tree? |
+| 2 | wire    | `src/wire/`    | Which bytes, in which format? (IXB2, IXRB, IXN1, url64) |
+| 3 | api     | `src/api/`     | Which route of a peer, and what does its answer mean? |
+| 4 | store   | `src/store/`   | Which blocks do we hold, within which budget? |
+| 5 | network | `src/network/` | Which peer do we ask, and what did this session already read? |
+| 6 | asset   | `src/asset/`   | Which content asset, and is it the one described? |
+| 7 | walk    | `src/walk/`    | In which order do we descend the tree for a view or a point? |
+| 8 | query   | `src/query/`   | What do the records and blocks read answer? |
+| 9 | heat    | `src/heat/`    | What does the heat worker read, keep and plan? |
+| 10 | gpu    | `src/gpu/`     | How do we compute and draw on the GPU? |
+| 11 | edges  | `src/map/`, `src/react/`, `src/index.js` | Who uses it? |
 
-Beside the layers: `src/local/` (the nearest-records read, `Local`),
-`src/runtime/` (thread-local factories, `GatewaySession`), `src/utilities/`
-(debug, url64, shared reads).
+`src/layers.test.mjs` checks the order on every `npm test`: a source file
+imports its own layer and the layers before it, by relative paths, and
+every directory of `src` is a layer. Tests and testkits may reach further.
 
-Rules that hold from now on:
+The store comes before the network: the network's one zone cache is a
+block store (`network/cache.js` over `createBlockStore`).
+
+Rules:
 
 - Inside the SDK, imports are relative. Never `from "js-indexus-sdk"`.
 - No collection-specific business logic (DVF, weather) below `edges`.
-- `src/index.js`, `./map`, `./gpu`, `./react`, `./map/heat-worker`, `./store`
-  keep every export they have until a change explicitly retires one; a
-  move keeps a re-export at the old public name, never at an old internal
-  path.
+- One concept, one name, one place: the SDK uses the node's words
+  (`mode`, `zone`, `record`, `unresolved`) and keeps no alias of a former
+  name. A rename changes its callers in the same change.
 
 ## 1. tree
 
@@ -49,8 +56,7 @@ export /* abelian* */;             // count + metric sums algebra
 export class Record, Zone, Collection;
 ```
 
-`LOCATION_ALPHABET` remains exported under its old name from `src/index.js`.
-There is one alphabet: `Space` writes the cell index of level `l` as
+There is one alphabet, the routing alphabet of the glossary: `Space` writes the cell index of level `l` as
 `ROUTING_ALPHABET[(cell + offset.at(l)) mod 64]`. A collection's offset is its
 name read in that alphabet, repeated cyclically past the name's length, so it
 is defined at every level up to `SETS_PRECISION` (32) and beyond. See
@@ -58,8 +64,9 @@ is defined at every level up to `SETS_PRECISION` (32) and beyond. See
 
 ## 2. wire
 
-Everything between a peer and a decoded block: peers, routing table,
-redirects, transports, the IXB2 decoder. The `Network` class stays here too.
+The formats, byte for byte with the node: `wire/block.js` (IXB2),
+`wire/records.js` (IXRB version 4), `wire/peers.js` (IXN1 and `Peer`),
+`wire/url64.js`. No I/O.
 
 ```js
 /**
@@ -72,7 +79,7 @@ redirects, transports, the IXB2 decoder. The `Network` class stays here too.
  * @property {number} metricCount   m
  * @property {number} revision      0 = unknown
  * @property {number} n             rows
- * @property {4|8} metricBytes      4, or 8 when the session asked metrics=f64
+ * @property {4|8} metricBytes      4, or 8 when the read asked width f64
  * @property {Uint32Array} keys     n·keyWords, row-major
  * @property {Uint32Array} count    n
  * @property {Float32Array|Float64Array} metrics m·n, column-major (metric j at [j·n, j·n+n))
@@ -82,47 +89,46 @@ redirects, transports, the IXB2 decoder. The `Network` class stays here too.
 
 // src/wire/block.js
 export const BLOCK_CONTENT_TYPE = "application/vnd.indexus.block";
-export function decodeBlocks(buffer) /* → {blocks: RowsBlock[], redirects: Redirect[]} */;
+export function decodeBlocks(buffer)
+  /* → {blocks: RowsBlock[], redirects: Redirect[], unresolved: string[], columns} */;
 export function suffixAt(block, row)  /* → string; for tests and edges only */;
-export function blocksToElements(collection, blocks) /* Record/Zone shape for element reads */;
+export function blocksToElements(collection, blocks) /* Zones and Records */;
 ```
 
-`/blocks` is read as IXB2 only. An answer whose content type is not
-`BLOCK_CONTENT_TYPE` is a read error. Zones and records built from blocks
-carry the metrics the former element view carried (2 truncated, 3, 4;
-nothing at 0 and 1); the blocks keep every column.
+A section kind the decoder does not know is an error. An `unresolved`
+section (kind 5) names the zones the answering node could not resolve:
+unknown, never empty. Zones and records built from blocks carry the metrics
+the former element view carried (2 truncated, 3, 4; nothing at 0 and 1); the
+blocks keep every column.
 
-`readBlocks` hands the answers over as they arrived, for a caller that keeps
-the blocks in the store; `readZones` builds `Zone`s and `Record`s from the
-same answers:
+A binary record's payload is a `Uint8Array` (a view on the body), a JSON
+payload arrives parsed. A delete is a record with `delete: true`.
+
+## 3. api
+
+One function per route of `core/docs/protocol/http.md`, through one fetch
+path (`api/transport.js`: address, authorization, cancellation, deadline,
+`ownerFromHeaders`, `transientFailure`). `API` gathers them for a caller
+that stubs the routes.
 
 ```js
-// api: one HTTP answer
-readBlocks(protocol, peer, collection, zones, options)
-  /* → {buffer, blocks, redirects, columns, ingress, bytes, wireBytes, rows} */
-// Network: redirects followed, owners remembered, callers merged
-network.readBlocks(collection, zones, options)
-  /* → {responses: RawAnswer[], empty: string[], unresolved: string[]} */
-network.readZones(collection, zones, options)
-  /* → Map<zone, (Zone|Record)[]> */
+readBlocks(protocol, peer, collection, zones, { mode, width, columns, routingKey, gateway, signal })
+  /* → {buffer, blocks, redirects, unresolved, columns, ingress, bytes, wireBytes, rows} */
+readRecords(protocol, peer, collection, zone, { mode, limit, gateway, signal }) /* → records */
+writeRecords(protocol, peer, collection, records, options) /* → {applied, owner} */
+readLocalChildren(...) /* → string[] */, readLocalFingerprint(...) /* → fingerprint | null */
 ```
 
-`buffer` is the whole body alone in its ArrayBuffer (transferable). Every
-read goes through one pool and one in-flight table. `readBlocks` never enters
-`network._cache`; `readZones` builds its elements from the same answers once
-and caches them per zone. See `src/network/blocks.js`, `zones.js` and
-`blockFetch.js`.
+`mode` is the node's: `local`, `routed` (the default, never sent) or
+`fresh`. `/blocks` is read as IXB2 only; an answer of another content type
+is an error. A 409 and a relayed write name the owner
+(`X-Indexus-Owner`, `X-Indexus-Owner-Name`); a write answer says how many
+records it applied (`X-Indexus-Applied`), on an error as well.
 
-`/records` is read and written in IXRB version 4 (`src/wire/records.js`).
-A binary record's payload is a `Uint8Array` (a view on the body), a JSON
-payload arrives parsed. A delete is a record with `delete: true`. Golden
-files shared with the node: `src/wire/testdata/records/` and
-`src/wire/testdata/peers/` (core `internal/wire/testdata`).
+## 4. store
 
-## 3. store
-
-One cache, keyed by zone, holding `RowsBlock`s as they arrived, with one byte
-budget. Upper layers keep views, not copies.
+One cache, keyed by handle, holding `RowsBlock`s as they arrived, with one
+byte budget. Upper layers keep views, not copies.
 
 `src/store` (public sub-path `./store`): `createBlockStore`, and the two ends
 of the `BLOCKS` message, `sectionsOf` (worker) and `adoptBlocks` (main). API
@@ -130,7 +136,51 @@ in `docs/heat-pipeline.md` §(b), plus `drop(handles)` for the `DROP`
 message and `entries()` to rebuild the GPU arena. A response buffer is
 counted once and leaves as a whole.
 
-## 4. walk
+## 5. network
+
+A session with a mesh, `Network`, composed of modules that share no hidden
+state:
+
+| Module | Holds |
+| --- | --- |
+| `scheduler.js` | `Scheduler`: at most `concurrency` peer calls at once, each observed; `SharedRead` (one read, several callers) and `mapBounded` (one caller's fan-out) |
+| `peers.js` | `Peers`: the routing table, the ingress, the owners learned, discovery |
+| `cache.js` | `ZoneCache`: the one zone cache, a block store keyed by collection, zone and metrics |
+| `batch.js` | `BlockBatch`: the readers of one tick merged into `/blocks` requests |
+| `reads.js` | `Reads`: `readBlocks` and its view `readZones`, by mode |
+| `records.js`, `inventory.js` | `Records`: `readRecords`, and the cached inventory of a zone (`cache: true`, `cachedRecords`) |
+| `writes.js` | `Writes`: `writeRecords` grouped by owner, the rest retried after a partial write |
+| `observed.js` | `Observed`: reads addressed to one peer, `readObservedCollection`, `refreshObservedCut`, `walkLocalChildren` |
+| `stats.js` | `ReadStats`: the counters of `stats()` |
+| `gateway.js` | `GatewaySession`: a local session through an application gateway |
+
+```js
+const network = new Network({ hosts, mode: "routed", width: "f32", concurrency: 50,
+  cacheBytes: 64 << 20, freshMaxAge: 5000, gateway, seeds, discovery: true });
+network.readBlocks(collection, zones, { mode, width, columns, maxAge, signal, timeoutMs })
+  /* → {answers: Answer[], empty: string[], unresolved: string[]} */
+network.readZones(collection, zones, options)
+  /* → Map<zone, (Zone|Record)[]>: [] for an empty zone, no key for an unresolved one */
+network.readRecords(collection, zone, { mode, limit, cache, signal })
+network.cachedRecords(collection, zone)
+network.writeRecords(collection, records) /* → {applied} */
+```
+
+A session reads `routed` (through its ingress) or `local` (following the
+owners itself, with `mode=local`); any read may ask `fresh`, which goes
+past this session's cache unless its answer is younger than `freshMaxAge`
+(`maxAge: 0` always goes). `readBlocks` and `readZones` read the same
+cache: a zone is read once, whichever asked first. An unresolved zone is
+never cached and never counted as empty. A write forgets its zone and every
+zone above it.
+
+## 6. asset
+
+Content assets (`asset/index.js`, `ContentAssets`): a collection
+description's asset read in verified chunks (`asset/chunk.js`,
+`asset/verify.js`) through `network.readContent`.
+
+## 7. walk
 
 The client owns each search's frontier, request budget and pagination state.
 Schedule independent branches in bounded parallel reads and reuse observed
@@ -138,17 +188,26 @@ records and aggregates across filters, rankings and subsequent pages. Each
 peer serves a bounded read of its own data. The client can compose observations
 from different revisions under Indexus's eventual convergence contract.
 
+One descent of the tree with two policies: by viewport overlap and depth
+(`walkViewport`, `src/walk/index.js`, with `createZoneIndex` for per-zone
+summaries and `planMotion` for the subdivision fades) and by distance
+(`Nearby`, `src/walk/nearby/`). A zone `readZones` leaves unresolved is
+unknown: the walk does not ingest it as empty.
 
-One descent of the tree with two policies: by distance (`Local`) and by
-viewport overlap and depth (`walkViewport`, `src/walk/index.js`). Output: the
-list of zones to show and the blocks that cover them. `createZoneIndex`
-keeps per-zone summaries; `planMotion` decides the subdivision fades.
-`src/walk/heat/` is the heat worker's core (reads, handles, plans, reconcile,
-points, nearby search): it also builds the `Network` and a `Local`.
-`map/workers/heat.worker.js` only runs it in a dedicated worker, with the
-polygon covering of `map/wasm`.
+## 8. query
 
-## 5. gpu
+Algorithms over the records and blocks a caller read: facets, histograms,
+BM25, exact and IVF vector search, presence masks, `selectRecords`,
+subtree fingerprints. No I/O.
+
+## 9. heat
+
+The heat worker's core (`src/heat/worker.js`): reads, handles, plans,
+reconcile, points and the nearby search; it builds its `Network` and a
+`Nearby`. `map/workers/heat.worker.js` only runs it in a dedicated worker,
+with the polygon covering of `map/wasm`.
+
+## 10. gpu
 
 ```js
 // src/gpu/cells.js

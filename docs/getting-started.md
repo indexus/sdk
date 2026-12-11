@@ -28,7 +28,7 @@ const collection = "DvFMV2020idx0001";
 const root = await network.readBlocks(collection, ["@"]);
 if (root.unresolved.length) throw new Error("Sales summary unavailable");
 
-const records = await network.readRecords(collection, "@", 100);
+const records = await network.readRecords(collection, "@", { limit: 100 });
 console.log("DVF sale records:", records.length);
 JS
 ```
@@ -36,7 +36,7 @@ JS
 The 1 km Anglet sample contains 19 sale records. A different collection
 or a larger import can give a different result, and reading individual
 records is subject to the request's record budget. For the columns of a
-regional summary, iterate over `root.responses`, then over each response's
+regional summary, iterate over `root.answers`, then over each answer's
 `blocks`. Each block provides `parent`, row count `n`, key words, counts and
 metric columns. An answered empty zone belongs to `root.empty`; an
 unanswered zone belongs to `root.unresolved`.
@@ -56,8 +56,8 @@ the value (`num / den`). Contract: [heat-pipeline.md](heat-pipeline.md).
 
 Two working examples to start from:
 
-- `dashboard/src/components/AggregateHeatmap.jsx`: React, `useGridWorker`
-  (now `useHeatmap`) from `js-indexus-sdk/react`, MapLibre as the host of the layer.
+- `dashboard/src/components/AggregateHeatmap.jsx`: React, `useHeatmap` from
+  `js-indexus-sdk/react`, MapLibre as the host of the layer.
 - `experiences/src/experiences/explore/realestate.js`: plain JS,
   `createHeatmapPipeline`, drawn by Explore's own WebGPU renderer.
 
@@ -79,11 +79,11 @@ another field: [compose.md](compose.md).
 
 ### Read the records one peer holds
 
-To read live record IDs and their numeric columns at one exact location on a
-peer selected by the client, use the bounded direct read:
+To read live record IDs and their numeric columns at one exact location,
+from the peer that holds it, use a bounded local read:
 
 ```js
-const rows = await network.readLocalRecords(collection, zone, 1000);
+const rows = await network.readRecords(collection, zone, { mode: "local", limit: 1000 });
 ```
 
 It is `GET /records?mode=local`, answered in IXRB.
@@ -95,8 +95,7 @@ a 409 names (`X-Indexus-Owner`) once, and remembers it; other errors leave the
 client's pending location unresolved. Different calls may observe different
 revisions.
 
-To read the documents for local text or attribute queries, pass
-`{ payloads: true }` to `readLocalRecords`. A row without stored content
-omits `payload`; JSON content arrives parsed, binary content as a
-`Uint8Array` view on the answer.
+A row carries its document for local text or attribute queries: a row
+without stored content omits `payload`; JSON content arrives parsed, binary
+content as a `Uint8Array` view on the answer.
 Each successful call observes its own local storage snapshot.

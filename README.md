@@ -18,9 +18,14 @@ The SDK is the client half of the same layers, top to bottom
 | Layer | Directory | Role |
 | --- | --- | --- |
 | tree | `src/tree` | Addresses: `Space`, locations, zone keys, abelian sums |
-| wire | `src/wire`, `src/api`, `src/network` | `fetch` transport, peers and redirects, IXB2 and IXRB decoders, `Network` |
-| store | `src/store` | One cache of blocks by zone, with a byte budget |
-| walk | `src/walk` | One descent of the tree for a view: the zones to read and show |
+| wire | `src/wire` | The formats: IXB2 blocks, IXRB records, IXN1 peers |
+| api | `src/api` | One function per route of a peer, one `fetch` path |
+| store | `src/store` | Blocks as they arrived, with a byte budget |
+| network | `src/network` | `Network`: peers, the zone cache, reads by mode, records, writes |
+| asset | `src/asset` | Verified content assets |
+| walk | `src/walk` | One descent of the tree: for a view, or `Nearby` for a point |
+| query | `src/query` | Facets, histograms, BM25, vector search over what was read |
+| heat | `src/heat` | The heat worker: reads, handles, plans |
 | gpu | `src/gpu` | One WebGPU device per realm: arena, pack, field, combine, raster, frame |
 | map | `src/map`, `src/react` | The heat pipeline on a MapLibre map, `compose`, the React hook |
 
@@ -96,12 +101,10 @@ A full native array sort is sufficient when the whole ordered list is needed.
 
 ## Discover children observed by one peer
 
-`await network.readLocalChildren(peer, collection, zone, options)` reads
-`GET /children` on the selected peer: the direct child addresses it holds.
-Use `@` for the root. The result carries `{ children, complete }`; `complete`
-is the peer's `X-Indexus-Children-Complete` header, and is `false` when other
-peers can hold additional descendants. A failed request propagates to the
-caller.
+`await network.readLocalChildren(collection, zone, { peer })` reads
+`GET /children` on the selected peer: the direct child addresses it holds,
+as a list. Use `@` for the root. The list is a hint, never complete: other
+peers can hold more descendants. A failed request propagates to the caller.
 
 ## Search client documents by field
 
@@ -231,18 +234,40 @@ default constant is 60. Score ties use document ID order. Ensure each source
 reads the snapshot it declares and merges its partitions before fusion.
 Input list depth determines which candidates can appear.
 
+## Read modes
+
+A `Network` session reads in one of the node's modes
+([read-modes.md](https://github.com/indexus/core/blob/main/docs/protocol/read-modes.md)):
+`routed` (the default: its ingress answers every zone) or `local`
+(`new Network({ hosts, mode: "local" })`: the session follows the owners
+itself and asks each with `mode=local`). Any read can ask `mode: "fresh"`,
+which goes past the caches; a fresh answer younger than the session's
+`freshMaxAge` still serves it, and `maxAge: 0` always goes to the wire.
+
+`readBlocks` and `readZones` read one zone cache. A zone no node could
+resolve is in `unresolved` (absent from the `readZones` map): it is unknown,
+never empty.
+
+Use `network.readRecords(collection, zone, { mode: "local", limit })` for the
+records stored at one exact address, including at an interior node of the
+tree. The SDK remembers which peer answered and follows the owner a `409`
+names if the data moves. `readRecords(collection, zone, { cache: true })`
+reads the zone's whole inventory the way the session reads and keeps it
+(`cachedRecords`). A refused or unavailable read remains an error. A
+successful empty reply means the peer held the address and its snapshot
+contained no live records there.
+
 ## Repository map
 
 | Path | Role |
 | --- | --- |
-| `src/index.js` | Main entry: tree, `Network`, `API`, `Local`, `GatewaySession`, `ContentAssets` |
+| `src/index.js` | Main entry: tree, wire, `API`, `Network`, `GatewaySession`, `ContentAssets`, `Nearby`, the query algorithms |
 | `src/map/index.js` | `js-indexus-sdk/map`: `createHeatmapPipeline`, `compose`, `AverageGridLayerWebGPU`, colour scales |
-| `src/map/workers/heat.worker.js` | `js-indexus-sdk/map/heat-worker`: the dedicated worker of one heat pipeline (core: `src/walk/heat`, network, summaries and walk) |
+| `src/map/workers/heat.worker.js` | `js-indexus-sdk/map/heat-worker`: the dedicated worker of one heat pipeline (core: `src/heat`) |
 | `src/gpu/index.js` | `js-indexus-sdk/gpu`: device, kernels, frame |
 | `src/store/index.js` | `js-indexus-sdk/store`: the block store |
-| `src/react/index.js` | `js-indexus-sdk/react`: `useHeatmap` (the heat pipeline as a hook; `useGridWorker` is its deprecated former name) |
-| `src/local` | `Local`: nearest records, ring by ring |
-| `src/runtime` | Thread-local factories, `GatewaySession` |
+| `src/react/index.js` | `js-indexus-sdk/react`: `useHeatmap`, the heat pipeline as a hook |
+| `src/layers.test.mjs` | The layer order, checked on every `npm test` |
 | `src/*/testdata` | Golden files shared with the node (`core/internal/wire/testdata`) |
 | `scripts/perf` | Benchmarks in the `indexus-perf/1` format ([docs/perf.md](docs/perf.md)) |
 | `scripts/gpu-check` | Pages that run the kernels on a real GPU against their emulation |
@@ -288,19 +313,3 @@ distribute the SDK alongside proprietary code under the terms of the MPL.
 Earlier revisions distributed under MIT retain that grant. Third-party components
 retain their respective terms. The [DPIP specification](https://github.com/indexus/papers)
 is published separately under CC BY 4.0.
-
-
-### Peer-local reads
-
-Set `navigation: "direct"` in the last options argument to `Network` when the
-client should follow ownership hints itself. Direct `readZones` and
-`readBlocks` ask `/blocks` for local summaries with `mode=local`. A client
-refresh reads the latest available summary on that peer. A summary can lag
-recent writes.
-
-Use `network.readLocalRecords(collection, zone, limit)` for documents at
-one exact address, including at an interior node of the tree. The SDK remembers
-which peer answered and follows the owner a `409` names if the data moves. In
-direct sessions, `loadRecords` visits descendant addresses client-side. A refused or
-unavailable point read remains an error. A successful empty reply means the
-peer held the address and its snapshot contained no live records there.

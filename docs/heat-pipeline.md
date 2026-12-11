@@ -50,7 +50,7 @@ kernels are on the main thread. Transferred buffers leave the worker, so the
 byte store is on the main thread too; the worker keeps only per-zone
 summaries.
 
-Files: the worker is `walk/heat/worker.js` (run by `map/workers/heat.worker.js`);
+Files: the worker is `heat/worker.js` (run by `map/workers/heat.worker.js`);
 on the main thread, `map/heat/pipeline.js` takes its messages and times the
 fades, and `gpu/plans.js` holds the arena, the packs and the combine.
 
@@ -276,8 +276,8 @@ are contiguous. The kernel checks it and refuses a plan that is not.
 - `getPackedData()` returns either `{count, data: Float32Array, ...}` (instances
   packed on the CPU) or `{count, gpuBuffer, version, centerDepth, previousCenterDepth,
   snapshotVersion}`. With `gpuBuffer` the layer does not `writeBuffer`.
-- `useHeatmap(...)` (`js-indexus-sdk/react`; `useGridWorker` is a deprecated
-  alias of it): same signature and controller, plus options `heat` and
+- `useHeatmap(...)` (`js-indexus-sdk/react`): the controller of the pipeline,
+  with options `heat` and
   `summarize(totalCount, metricSums)` → `stats.summary`.
 - `createHeatmapPipeline({worker, device, heat, summarize, ...})` from
   `js-indexus-sdk/map`: the common base of `useHeatmap` and of

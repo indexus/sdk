@@ -1,14 +1,14 @@
 # Recheck local subtree content on demand
 
-`network.readLocalFingerprint(peer, collection, zone, options)` probes one
+`network.readLocalFingerprint(collection, zone, { peer, signal })` probes one
 peer and address with `GET /fingerprint` (104 bytes). The result is
 `{ fingerprint, guard, monoid }`: the opaque subtree fingerprint, the disk
-observation guard and the raw content monoid. An inconclusive local read
-returns all three as null. A subtree
+observation guard and the raw content monoid, or `null` when the peer has
+no observation of the subtree (204). A subtree
 covers its direct rows and descendants. The same content on a different peer
 belongs to a different observation.
 
-`network.refreshObservedCut(peer, collection, locations, options)` compares
+`network.refreshObservedCut(collection, locations, { peer, ...options })` compares
 a fixed list of disjoint subtree locations on that peer. The first probe addresses their
 nearest common ancestor. For `["aa0", "aa1"]` it starts at `aa`. A single
 leaf uses its own address, including when initializing a fingerprint-only
@@ -24,15 +24,15 @@ rediscover children when newly created branches must enter that cached view.
 const options = {
   maxRequests: 128,
   concurrency: 4,
-  viewKey: "direct-payloads-v1",
+  view: "local-records-v1",
   load: (location, { signal }) =>
-    api.readLocalRecords("http", peer, collection, location, 100, { payloads: true, signal }),
+    api.readRecords("http", peer, collection, location, { mode: "local", limit: 100, signal }),
 };
 const cut = ["aa", "bb"];
 let baseline = null;
 let data = new Map();
 async function refresh() {
-  const result = await network.refreshObservedCut(peer, collection, cut, { ...options, baseline });
+  const result = await network.refreshObservedCut(collection, cut, { peer, ...options, baseline });
   if (result.accepted) {
     const next = new Map(data);
     for (const {location, value} of result.loads) next.set(location, value);
@@ -48,13 +48,13 @@ a cache's lifetime. A loader for direct rows, as above, can reread them when
 a descendant changes. For cached descendants, load and rediscover the whole
 relevant local subtree. The local guard certifies reads from this disk alone.
 A multi-peer cache must check each relevant peer and account for topology
-changes. `viewKey` distinguishes projections or application views.
+changes. `view` distinguishes projections or application views.
 
 Each call returns one comparison. The application chooses when to recheck.
 Serialize refreshes of the same cache or publish a result only if its input
 baseline is still current. A baseline is an opaque in-process token owned by
 the caller and scoped to endpoint, peer identity when supplied, collection,
-view key and cut. Checks with the same locations in a different order work.
+view and cut. Checks with the same locations in a different order work.
 
 - `changed`, `unchanged`, `initial` and `unknown` partition the fixed cut.
   `changedFraction` is the number of confirmed changed cut locations divided
@@ -81,9 +81,9 @@ view key and cut. Checks with the same locations in a different order work.
   loader calls. A loader doing its own fan-out must bound that separately.
   The supplied AbortSignal is forwarded to probe transport and loader.
 
-To refresh just part of one baseline, supply `load` and `reloadLocations`,
+To refresh just part of one baseline, supply `load` and `reload`,
 an array of distinct leaf locations from the original cut. For example,
-`reloadLocations: ["bb"]` reloads only that leaf when required, while
+`reload: ["bb"]` reloads only that leaf when required, while
 reporting changes across the entire cut. Deferred leaves retain their last
 acknowledged fingerprints. An ancestor spanning a deferred change cannot
 hide it on the next comparison. The result lists these leaves in `deferred`.
