@@ -41,6 +41,7 @@ export function responseWireBytes(headers, timings = [], startedAt = 0) {
  *   buffer: ArrayBuffer | null,
  *   blocks: import("../wire/block.js").RowsBlock[],
  *   redirects: import("../wire/block.js").Redirect[],
+ *   unresolved?: string[],
  *   columns?: number[] | null,
  *   ingress: { name: string, ip: string, port: number } | null,
  *   bytes?: number,
@@ -51,7 +52,7 @@ export function responseWireBytes(headers, timings = [], startedAt = 0) {
  */
 export async function readBlocks(protocol, peer, collection, zones, options = {}) {
   const asked = Array.isArray(zones) ? zones.map((z) => String(z).trim()).filter(Boolean) : [];
-  if (asked.length === 0) return { buffer: null, blocks: [], redirects: [], ingress: null };
+  if (asked.length === 0) return { buffer: null, blocks: [], redirects: [], unresolved: [], ingress: null };
 
   const params = new URLSearchParams({ collection, zone: asked.join(",") });
   if (options.deep) params.set("deep", "true");
@@ -75,12 +76,13 @@ export async function readBlocks(protocol, peer, collection, zones, options = {}
   const timings = globalThis.performance?.getEntriesByName?.(url) ?? [];
   const wireBytes = responseWireBytes(response.headers, timings, startedAt);
   const buffer = response.data;
-  const { blocks, redirects, columns: sent } = decodeBlocks(buffer);
+  const { blocks, redirects, unresolved, columns: sent } = decodeBlocks(buffer);
   const rows = blocks.reduce((sum, block) => sum + block.n, 0);
   return {
     buffer,
     blocks,
     redirects,
+    unresolved,
     columns: sent,
     ingress: ingressFromHeaders(response.headers),
     bytes: buffer.byteLength,

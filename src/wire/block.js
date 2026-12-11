@@ -16,6 +16,8 @@ const KIND_COLUMNS = 3;
 // u32 metric count.
 const KIND_WIDE_ROWS = 4;
 const WIDE_ROWS_HEADER_BYTES = 16;
+// Zones no node could say anything about: unknown, never empty.
+const KIND_UNRESOLVED = 5;
 const MAX_METRICS = 4096;
 const FLAG_F64 = 1 << 1;
 const FLAG_COLUMNS = 1 << 2;
@@ -47,7 +49,8 @@ function pad8(n) {
 /**
  * @param {ArrayBuffer | Uint8Array} buffer whole IXB2 body; a view must start
  *   on a 4-byte boundary of its buffer, 8 when metrics are f64
- * @returns {{ blocks: RowsBlock[], redirects: Redirect[], columns: number[] | null }}
+ * @returns {{ blocks: RowsBlock[], redirects: Redirect[], unresolved: string[], columns: number[] | null }}
+ *   `unresolved`: zones asked that no node could answer (unknown, not empty);
  *   `columns`: the metric positions a `columns=` read selected (metric j of
  *   every block is metric columns[j] of the records), null for all of them
  */
@@ -67,6 +70,7 @@ export function decodeBlocks(buffer) {
 
   const blocks = [];
   const redirects = [];
+  const unresolved = [];
   let columns = null;
   let offset = HEADER_BYTES;
   for (let i = 0; i < sectionCount; i++) {
@@ -82,6 +86,8 @@ export function decodeBlocks(buffer) {
     else if (kind === KIND_WIDE_ROWS) blocks.push(readRows(u8, view, body, end, f64, true));
     else if (kind === KIND_REDIRECTS) readRedirects(u8, view, body, end, redirects);
     else if (kind === KIND_COLUMNS) columns = readColumns(view, body, end);
+    else if (kind === KIND_UNRESOLVED) readUnresolved(u8, view, body, end, unresolved);
+    else throw new Error(`ixb2: unknown section kind ${kind}`);
     offset = end;
   }
   if (offset !== u8.byteLength) throw new Error("ixb2: trailing bytes after sections");
@@ -89,7 +95,7 @@ export function decodeBlocks(buffer) {
     throw new Error("ixb2: columns flag and section disagree");
   if (columns && blocks.some((block) => block.metricCount !== columns.length))
     throw new Error("ixb2: a rows section does not have the selected columns");
-  return { blocks, redirects, columns };
+  return { blocks, redirects, unresolved, columns };
 }
 
 function readRows(u8, view, start, end, f64, wide) {
@@ -162,6 +168,20 @@ function readRedirects(u8, view, start, end, out) {
       ip: ascii.decode(u8.subarray(ip, ip + ipLength)),
       port,
     });
+    offset = next;
+  }
+}
+
+function readUnresolved(u8, view, start, end, out) {
+  if (start + 4 > end) throw new Error("ixb2: truncated unresolved");
+  const count = view.getUint32(start, true);
+  let offset = start + 4;
+  for (let i = 0; i < count; i++) {
+    if (offset + 2 > end) throw new Error("ixb2: truncated unresolved zone");
+    const length = view.getUint16(offset, true);
+    const next = offset + pad4(2 + length);
+    if (next > end) throw new Error("ixb2: unresolved zone overruns section");
+    out.push(ascii.decode(u8.subarray(offset + 2, offset + 2 + length)));
     offset = next;
   }
 }

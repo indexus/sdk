@@ -138,13 +138,46 @@ test("rejects what the contract rejects", () => {
   assert.throws(() => decodeBlocks(longer), /trailing/);
 });
 
-test("unknown section kinds are skipped", () => {
+test("an unknown section kind is rejected", () => {
   const buffer = basic();
   new DataView(buffer).setUint16(16 + 4, 7, true);
-  const { blocks, redirects } = decodeBlocks(buffer);
-  assert.equal(blocks.length, golden.sections.length - 1);
-  assert.equal(blocks[0].parent, golden.sections[1].parent);
-  assert.equal(redirects.length, 1);
+  assert.throws(() => decodeBlocks(buffer), /unknown section kind 7/);
+});
+
+/** An IXB2 body of one unresolved section (kind 5) naming `zones`. */
+function unresolvedBody(zones) {
+  const entries = zones.map((zone) => {
+    const bytes = new Uint8Array((2 + zone.length + 3) & ~3);
+    new DataView(bytes.buffer).setUint16(0, zone.length, true);
+    bytes.set(new TextEncoder().encode(zone), 2);
+    return bytes;
+  });
+  const size = 8 + 4 + entries.reduce((sum, entry) => sum + entry.length, 0);
+  const out = new Uint8Array(16 + size);
+  const view = new DataView(out.buffer);
+  out.set([0x49, 0x58, 0x42, 0x32]);
+  view.setUint16(4, 16, true);
+  view.setUint16(6, 1 << 4, true);
+  view.setUint32(8, 1, true);
+  view.setUint32(16, size, true);
+  view.setUint16(20, 5, true);
+  view.setUint32(24, zones.length, true);
+  let offset = 28;
+  for (const entry of entries) {
+    out.set(entry, offset);
+    offset += entry.length;
+  }
+  return out.buffer;
+}
+
+test("an unresolved section names the zones no node could answer", () => {
+  const { blocks, redirects, unresolved } = decodeBlocks(unresolvedBody(["@", "7a", "7ab"]));
+  assert.deepEqual(blocks, []);
+  assert.deepEqual(redirects, []);
+  assert.deepEqual(unresolved, ["@", "7a", "7ab"]);
+  const truncated = unresolvedBody(["7a"]);
+  new DataView(truncated).setUint16(28, 9, true);
+  assert.throws(() => decodeBlocks(truncated), /unresolved zone overruns/);
 });
 
 test("suffixAt reads characters that straddle two words", () => {

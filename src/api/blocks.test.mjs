@@ -59,6 +59,7 @@ test("an answer that is not IXB2 is a read error; no zone is no request", async 
       buffer: null,
       blocks: [],
       redirects: [],
+      unresolved: [],
       ingress: null,
     });
     assert.equal(requests.length, 1);
