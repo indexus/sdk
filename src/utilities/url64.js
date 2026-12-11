@@ -1,14 +1,21 @@
 // URL64 carries opaque transport bytes; peers and zones use the Indexus alphabet.
 // btoa and atob exist in browsers, workers and Node, so no Buffer polyfill.
 
+function encodeBase64(bytes) {
+  let binary = "";
+  const chunkSize = 16384;
+  for (let start = 0; start < bytes.length; start += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + chunkSize));
+  }
+  return btoa(binary);
+}
+
 function encodeUrl64(input) {
   if (typeof input !== "string" && !(input instanceof Uint8Array)) {
     throw new Error("Input must be a string or Uint8Array");
   }
   const bytes = typeof input === "string" ? new TextEncoder().encode(input) : input;
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  return encodeBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 /** @returns {Uint8Array} */

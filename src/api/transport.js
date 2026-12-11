@@ -48,7 +48,7 @@ async function readData(response, responseType) {
 
 /**
  * One peer RPC with fetch. `config`: `method` (default get), `data` (sent as
- * JSON), `params` (query), `headers`, `timeout`, `responseType`
+ * JSON), `body` (raw fetch body), `params` (query), `headers`, `timeout`, `responseType`
  * ("arraybuffer", else JSON or text) and optional `binaryContentType`
  * (read matching successful responses as bytes). Resolves `{status, headers, data}` with
  * lowercased header names; a non-2xx status rejects with `error.response`.
@@ -62,7 +62,9 @@ export async function requestPeer(url, options = {}, config = {}) {
   const headers = authHeaders(config.headers);
   const init = { method: (config.method ?? "get").toUpperCase(), headers };
   if (config.redirect) init.redirect = config.redirect;
-  if (config.data !== undefined) {
+  if (config.body !== undefined) {
+    init.body = config.body;
+  } else if (config.data !== undefined) {
     headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(config.data);
   }

@@ -10,6 +10,7 @@ import { zoneKeyID } from "../tree/alphabet.js";
  * @param {string} location - The location identifier within the collection.
  * @param {number[]} metrics - The metrics of the item to add.
  * @param {string} reference - The unique identifier of the item to add.
+ * @param {unknown} [payload] - A JSON value or binary data as a Uint8Array, Blob, or File.
  * @returns {Promise<void>}
  */
 export async function addItem(collection, root, location, metrics, reference, payload) {
